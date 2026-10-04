@@ -1,0 +1,75 @@
+// Écoute du sax : reçoit les mesures du worklet et en tire la note jouée,
+// le volume, la densité et l'intensité. Tout est en notes réelles (MIDI).
+
+import urlWorklet from './ecoute-worklet.ts?worker&url';
+
+const SEUIL_SON = 0.005; // en dessous, on considère que le sax ne joue pas
+const ANALYSES_POUR_VALIDER = 3; // ~15 ms : ignore les bruits d'attaque
+const ANALYSES_CALIBRAGE = 600; // ~3 s de jeu pour régler le volume de référence
+const NOTES_PAR_MESURE_MAX = 8; // huit croches = densité maximale
+
+type Analyse = { heure: number; rms: number; frequence: number };
+
+export class Ecoute {
+  note: number | null = null;
+  niveau = 0; // niveau instantané du micro
+  volume = 0; // 0 à 1, moyenne sur une mesure
+  densite = 0; // notes par mesure
+  intensite = 0; // 0 à 1
+  dureeMesure = 2;
+
+  private historique: { heure: number; rms: number }[] = [];
+  private attaques: number[] = [];
+  private candidate: number | null = null;
+  private compte = 0;
+  private sommeCalibrage = 0;
+  private nbCalibrage = 0;
+
+  static async creer(ctx: AudioContext) {
+    const flux = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    await ctx.audioWorklet.addModule(urlWorklet);
+    const noeud = new AudioWorkletNode(ctx, 'ecoute', { numberOfOutputs: 0 });
+    ctx.createMediaStreamSource(flux).connect(noeud);
+    return new Ecoute(noeud);
+  }
+
+  private constructor(private noeud: AudioWorkletNode) {
+    noeud.port.onmessage = (e) => this.recevoir(e.data);
+  }
+
+  private recevoir({ heure, rms, frequence }: Analyse) {
+    this.niveau = rms;
+    const sonne = rms > SEUIL_SON && frequence > 0;
+    const midi = sonne ? Math.round(69 + 12 * Math.log2(frequence / 440)) : null;
+
+    // Une note (ou un silence) n'est validée qu'après quelques analyses identiques.
+    if (midi === this.candidate) this.compte++;
+    else {
+      this.candidate = midi;
+      this.compte = 1;
+    }
+    if (this.compte === ANALYSES_POUR_VALIDER && midi !== this.note) {
+      if (midi !== null) this.attaques.push(heure);
+      this.note = midi;
+    }
+
+    // Calibrage : le volume moyen des premières notes devient le milieu de l'échelle.
+    if (sonne && this.nbCalibrage < ANALYSES_CALIBRAGE) {
+      this.sommeCalibrage += rms;
+      this.nbCalibrage++;
+    }
+
+    this.historique.push({ heure, rms });
+    const debutMesure = heure - this.dureeMesure;
+    while (this.historique[0].heure < debutMesure) this.historique.shift();
+    while (this.attaques.length && this.attaques[0] < debutMesure) this.attaques.shift();
+
+    const moyenne = this.historique.reduce((s, h) => s + h.rms, 0) / this.historique.length;
+    const reference = this.nbCalibrage ? this.sommeCalibrage / this.nbCalibrage : 0;
+    this.volume = reference ? Math.min(1, moyenne / (2 * reference)) : 0;
+    this.densite = this.attaques.length;
+    this.intensite = (this.volume + Math.min(1, this.densite / NOTES_PAR_MESURE_MAX)) / 2;
+  }
+}
