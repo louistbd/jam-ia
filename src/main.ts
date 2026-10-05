@@ -40,7 +40,7 @@ marche.onclick = async () => {
     await ctx.resume();
     if (!ecoute) {
       try {
-        ecoute = await Ecoute.creer(ctx);
+        ecoute = await Ecoute.creer();
       } catch {
         alert("Le micro n'est pas accessible. Autorise-le dans Chrome puis réessaie.");
         return;

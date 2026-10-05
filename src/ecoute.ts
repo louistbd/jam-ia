@@ -25,7 +25,12 @@ export class Ecoute {
   private sommeCalibrage = 0;
   private nbCalibrage = 0;
 
-  static async creer(ctx: AudioContext) {
+  // Contexte audio séparé de celui de la batterie : essai contre la batterie
+  // qui baisse chez Vincent dès que le micro capte une voix.
+  // ponytail: horloges distinctes ; à resynchroniser quand le groupe devra réagir au temps près.
+  static async creer() {
+    const ctx = new AudioContext();
+    await ctx.resume();
     const flux = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
