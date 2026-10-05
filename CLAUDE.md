@@ -44,3 +44,6 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   première gamme portait sur une mémoire qui s'efface ; avec les respirations
   entre les phrases, il n'était jamais atteint. Compter le temps joué total
   (harmonie.ts, tempsJoue). Tester toujours avec des pauses entre les phrases.
+- Aucune décision musicale ne doit dépendre de l'affichage : requestAnimationFrame
+  s'arrête quand la page est cachée. Exemple : « Nouvelle grille » se cale sur le
+  dernier temps programmé par l'horloge, pas sur la mesure affichée.

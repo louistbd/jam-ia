@@ -1,93 +1,113 @@
-// Le groupe : réunit les musiciens et fait le lien entre l'écoute du sax et ce qu'ils jouent.
-// - Réflexe, à chaque temps : l'intensité du sax règle le jeu de chacun.
-// - Cerveau, à chaque mesure : choisit l'accord de la mesure suivante et fait entrer les musiciens.
-// La contrebasse entre dès que la gamme est stable, le piano deux mesures après.
+// Le groupe : réunit les musiciens et fait le lien entre l'écoute du sax, la conduite (jam ou grille)
+// et ce que chacun joue.
+// - Réflexe, à chaque temps : l'intensité du sax règle le jeu de chacun ; on repère s'il joue
+//   ou s'il vient de finir une phrase.
+// - Conduite, à chaque mesure : l'accord à jouer (choisi d'après le sax, ou lu dans la grille).
 import { Batterie, type Intensite } from './batterie';
+import { troncon, type Conduite } from './conduite';
 import { Contrebasse } from './contrebasse';
 import type { Ecoute } from './ecoute';
-import { accordsDeLaGamme, memeAccord, type Accord } from './harmonie';
+import { gammeDeLAccord } from './harmonie';
 import { Piano } from './piano';
 
-const MESURES_AVANT_PIANO = 2;
 // Équilibre de départ, mesuré : à volume égal, la ride sonne à peu près aussi fort que la contrebasse,
 // le piano un peu en dessous (les enregistrements de batterie sont beaucoup plus bas que les autres).
 const EQUILIBRE = { batterie: 2.5, contrebasse: 0.1, piano: 0.23 };
 type Instrument = keyof typeof EQUILIBRE;
+const SILENCE_DE_PHRASE = 0.35; // s sans note : le sax ne joue plus
 
 export class Groupe {
-  accords = new Map<number, Accord>(); // accord joué par le groupe, par numéro de mesure
-  entreeBasse: number | null = null; // mesure où la contrebasse est entrée
+  conduite: Conduite;
   intensiteBatterie: Intensite | 'auto' = 'auto';
   private niveauAuto: Intensite = 1;
+  private intensite = 0; // intensité du sax, lissée : elle monte vite et redescend lentement
+  private mesuresCalmes = 4; // mesures de suite au niveau 1 : à partir de 4, la basse passe en two-feel
+  private tempsJoues = 0; // temps consécutifs où le sax a joué
+  private ctx: AudioContext;
+  private ecoute: Ecoute;
+  private batterie: Batterie;
+  private contrebasse: Contrebasse;
+  private piano: Piano;
+  private volumes: Record<Instrument, GainNode>;
 
   private constructor(
-    private ecoute: Ecoute,
-    private batterie: Batterie,
-    private contrebasse: Contrebasse,
-    private piano: Piano,
-    private volumes: Record<Instrument, GainNode>,
-  ) {}
+    ctx: AudioContext,
+    ecoute: Ecoute,
+    conduite: Conduite,
+    musiciens: [Batterie, Contrebasse, Piano],
+    volumes: Record<Instrument, GainNode>,
+  ) {
+    this.ctx = ctx;
+    this.ecoute = ecoute;
+    this.conduite = conduite;
+    [this.batterie, this.contrebasse, this.piano] = musiciens;
+    this.volumes = volumes;
+  }
 
-  static async creer(ctx: AudioContext, sortie: AudioNode, ecoute: Ecoute) {
+  static async creer(ctx: AudioContext, sortie: AudioNode, ecoute: Ecoute, conduite: Conduite) {
     const volumes = { batterie: ctx.createGain(), contrebasse: ctx.createGain(), piano: ctx.createGain() };
     Object.values(volumes).forEach((v) => v.connect(sortie));
-    const [batterie, contrebasse, piano] = await Promise.all([
+    const musiciens = await Promise.all([
       Batterie.creer(ctx, volumes.batterie),
       Contrebasse.creer(ctx, volumes.contrebasse),
       Piano.creer(ctx, volumes.piano),
     ]);
-    return new Groupe(ecoute, batterie, contrebasse, piano, volumes);
+    return new Groupe(ctx, ecoute, conduite, musiciens, volumes);
   }
 
   // v : de 0 à 1, comme le curseur.
   reglerVolume(instrument: Instrument, v: number) {
-    const gain = this.volumes[instrument].gain;
-    gain.setTargetAtTime(v * EQUILIBRE[instrument], this.volumes[instrument].context.currentTime, 0.02);
-  }
-
-  // Qui joue à cette mesure.
-  jouent(mesure: number) {
-    const basse = this.entreeBasse !== null && mesure >= this.entreeBasse;
-    return { contrebasse: basse, piano: basse && mesure >= this.entreeBasse! + MESURES_AVANT_PIANO };
+    this.volumes[instrument].gain.setTargetAtTime(v * EQUILIBRE[instrument], this.ctx.currentTime, 0.02);
   }
 
   // Appelée par l'horloge pour chaque temps, un peu avant qu'il sonne.
   jouerTemps(n: number, heure: number, duree: number) {
     const mesure = Math.floor(n / 4) + 1;
-    const temps = n % 4;
-    const { harmonie, intensite } = this.ecoute;
+    // Le groupe suit vite une montée du sax, mais ne retombe pas à chaque respiration.
+    const brute = this.ecoute.intensite;
+    this.intensite += (brute - this.intensite) * (brute > this.intensite ? 0.5 : 0.08);
+    const intensite = this.intensite;
 
-    this.batterie.intensite = this.intensiteBatterie === 'auto' ? this.niveau(intensite) : this.intensiteBatterie;
+    // Réflexe : le sax joue-t-il, vient-il de finir une phrase (au moins trois temps de jeu) ?
+    const saxActif = this.ctx.currentTime - this.ecoute.derniereActivite < SILENCE_DE_PHRASE;
+    const finDePhrase = !saxActif && this.tempsJoues >= 3;
+    this.tempsJoues = saxActif ? this.tempsJoues + 1 : 0;
+    const niveau = this.intensiteBatterie === 'auto' ? this.niveau(intensite) : this.intensiteBatterie;
+    // Walking dès que ça monte ; retour au two-feel après quatre mesures calmes.
+    if (n % 4 === 0) this.mesuresCalmes = niveau === 1 ? this.mesuresCalmes + 1 : 0;
 
-    if (temps === 0) {
-      harmonie.nouvelleMesure(mesure, heure);
-      // Gamme changée depuis la décision : on décide à nouveau, pour rejoindre le sax dès ce temps 1.
-      const prevu = this.accords.get(mesure) ?? null;
-      if (harmonie.gamme && !accordsDeLaGamme(harmonie.gamme).some((a) => memeAccord(a, prevu))) {
-        this.accords.set(mesure, harmonie.accordSuivant(this.accords.get(mesure - 1) ?? null)!);
-      }
-      if (this.entreeBasse === null && harmonie.gamme) this.entreeBasse = mesure;
+    const c = this.conduite;
+    c.preparer(n, heure);
+    const decompte = c.decompte(mesure);
+    this.batterie.jouerTemps(n, heure, duree, { niveau, decompte, finDeSection: c.finDeSection(mesure), saxActif, finDePhrase });
+
+    const accord = c.accordAu(n);
+    if (decompte || !accord) return;
+    const { contrebasse, piano } = c.jouent(mesure);
+    const accordAu = (k: number) => c.accordAu(k);
+    if (contrebasse) {
+      this.contrebasse.jouerTemps({
+        temps: n % 4, heure, duree, accord, intensite,
+        troncon: troncon(n, accordAu),
+        gamme: gammeDeLAccord(accord, c.gammeAu(n)),
+        deuxTemps: this.mesuresCalmes >= 4,
+        relance: niveau === 3,
+      });
     }
-    // Sur le 4e temps, le cerveau choisit l'accord de la mesure suivante : la basse peut y mener.
-    if (temps === 3 && harmonie.gamme) {
-      this.accords.set(mesure + 1, harmonie.accordSuivant(this.accords.get(mesure) ?? null)!);
+    if (piano) {
+      this.piano.jouerTemps({
+        n, heure, duree, accordAu, intensite, saxActif,
+        gammeAu: (k) => gammeDeLAccord(c.accordAu(k) ?? accord, c.gammeAu(k)),
+      });
     }
-
-    this.batterie.jouerTemps(n, heure, duree);
-    const accord = this.accords.get(mesure);
-    if (!accord || !harmonie.gamme) return;
-    const suivant = this.accords.get(mesure + 1) ?? null;
-    const { contrebasse, piano } = this.jouent(mesure);
-    if (contrebasse) this.contrebasse.jouerTemps(temps, heure, duree, accord, suivant, harmonie.gamme, intensite);
-    if (piano) this.piano.jouerTemps(temps, heure, duree, accord, suivant, harmonie.gamme, intensite);
   }
 
-  // Intensité du sax (0 à 1) → niveau de batterie, avec un écart entre montée et descente
+  // Intensité du sax (0 à 1) → niveau du groupe, avec un écart entre montée et descente
   // pour ne pas osciller autour d'un seuil.
   private niveau(i: number): Intensite {
     const n = this.niveauAuto;
     if (n < 3 && i > [0, 0.35, 0.65][n]) this.niveauAuto = (n + 1) as Intensite;
-    else if (n > 1 && i < [0, 0, 0.25, 0.55][n]) this.niveauAuto = (n - 1) as Intensite;
+    else if (n > 1 && i < [0, 0, 0.2, 0.5][n]) this.niveauAuto = (n - 1) as Intensite;
     return this.niveauAuto;
   }
 }

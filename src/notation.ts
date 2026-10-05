@@ -1,6 +1,6 @@
 // Notation pour l'alto (affichage seulement) : transposition une sixte majeure au-dessus
 // du son réel, armure, et orthographe des notes selon la gamme (Si♭ en Fa majeur, La♯ en Si majeur).
-import { GAMMES, type Accord, type Gamme } from './harmonie';
+import { GAMMES, notesDeLaGamme, type Accord, type Gamme } from './harmonie';
 
 export const ALTO = 9; // demi-tons entre le son réel et la note écrite
 const DIESES = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
@@ -25,7 +25,14 @@ export const nomNote = (reel: number, gamme: Gamme | null) =>
 
 export const nomGamme = (g: Gamme) => nomNote(g.tonique, g);
 
-export const nomAccord = (a: Accord, gamme: Gamme | null) => `${nomNote(a.fondamentale, gamme)} ${a.type}`;
+// Un accord hors de la tonalité s'écrit comme en jazz : en bémols (Ré♭7, Mi♭7, La♭maj7…), sauf sur la quarte augmentée (Fa♯ø en Do).
+export function nomAccord(a: Accord, gamme: Gamme | null) {
+  const horsTonalite = gamme && !notesDeLaGamme(gamme).includes(a.fondamentale);
+  const nom = horsTonalite
+    ? ((a.fondamentale - gamme.tonique + 12) % 12 === 6 ? DIESES : BEMOLS)[ecrit(a.fondamentale)]
+    : nomNote(a.fondamentale, gamme);
+  return `${nom} ${a.type}`;
+}
 
 // Notes de la gamme écrites pour l'alto, chaque degré sur sa lettre (Fa♯ majeur : … Mi♯, pas Fa).
 export function notesGamme(g: Gamme) {

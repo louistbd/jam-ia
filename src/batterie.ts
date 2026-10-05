@@ -1,6 +1,8 @@
-// Agent batteur : swing à la ride, charleston au pied sur 2 et 4,
-// trois niveaux d'intensité. Sons : batterie jazz enregistrée « Virtuosity Drums »
-// (Versilian Studios, licence CC0), micros d'ambiance.
+// Agent batteur : swing à la ride, charleston au pied sur 2 et 4, trois niveaux d'intensité.
+// Il écoute le sax : petites notes de caisse claire dans ses silences plutôt que par-dessus,
+// réponse caisse claire + grosse caisse quand une phrase se termine, relance en triolets
+// à la fin des sections et cymbale crash sur le 1 qui suit.
+// Sons : batterie jazz enregistrée « Virtuosity Drums » (Versilian Studios, licence CC0).
 
 export type Intensite = 1 | 2 | 3;
 
@@ -15,19 +17,22 @@ const ECHANTILLONS = {
     ['oh_ride_ride_vl3_rr1', 'oh_ride_ride_vl3_rr2'],
   ],
   charleston: [['oh_hh_pedal_vl2_rr1', 'oh_hh_pedal_vl2_rr2']],
-  grosseCaisse: [['oh_kick_snoff_vl1_rr1', 'oh_kick_snoff_vl1_rr2'], ['oh_kick_snoff_vl4_rr1']],
+  grosseCaisse: [['oh_kick_snoff_vl1_rr1', 'oh_kick_snoff_vl1_rr2'], ['oh_kick_snoff_vl2_rr1', 'oh_kick_snoff_vl3_rr1'], ['oh_kick_snoff_vl4_rr1']],
   caisseClaire: [
     ['oh_snare_center_vl3', 'oh_snare_center_vl6'],
+    ['oh_snare_center_vl12', 'oh_snare_center_vl18'],
     ['oh_snare_center_vl24', 'oh_snare_center_vl30'],
   ],
+  crash: [['oh_crash_crash_vl1_rr1'], ['oh_crash_crash_vl2_rr1'], ['oh_crash_crash_vl3_rr1']],
+  baguettes: [['oh_snare_crossstick_vl10'], ['oh_snare_crossstick_vl14']], // coup de cercle, pour le décompte
 };
 type Instrument = keyof typeof ECHANTILLONS;
 type Sons = Record<Instrument, AudioBuffer[][]>;
 
 let chargement: Promise<Sons> | null = null;
 
-// Charge les sons une seule fois (environ 7 Mo).
-function chargerSons(ctx: AudioContext): Promise<Sons> {
+// Charge les sons une seule fois (environ 12 Mo).
+function chargerSons(ctx: BaseAudioContext): Promise<Sons> {
   const charger = async (nom: string) =>
     ctx.decodeAudioData(await (await fetch(`batterie/${nom}.flac`)).arrayBuffer());
   chargement ??= (async () => {
@@ -40,47 +45,73 @@ function chargerSons(ctx: AudioContext): Promise<Sons> {
   return chargement;
 }
 
+export type JeuDeBatterie = {
+  niveau: Intensite;
+  decompte: boolean; // mesure de décompte avant la grille : « 1, 2, 3, 4 » en coups de cercle
+  finDeSection: boolean; // la mesure suivante ouvre une section
+  saxActif: boolean;
+  finDePhrase: boolean; // le sax vient de se taire après une phrase
+};
+
 export class Batterie {
-  intensite: Intensite = 2;
-  private ctx: AudioContext;
+  private ctx: BaseAudioContext;
   private sortie: AudioNode;
   private sons: Sons;
+  private crashAuProchainTemps = false;
 
-  private constructor(ctx: AudioContext, sortie: AudioNode, sons: Sons) {
+  private constructor(ctx: BaseAudioContext, sortie: AudioNode, sons: Sons) {
     this.ctx = ctx;
     this.sortie = sortie;
     this.sons = sons;
   }
 
-  static async creer(ctx: AudioContext, sortie: AudioNode) {
+  static async creer(ctx: BaseAudioContext, sortie: AudioNode) {
     return new Batterie(ctx, sortie, await chargerSons(ctx));
   }
 
-  jouerTemps(numeroTemps: number, heure: number, duree: number) {
+  jouerTemps(n: number, heure: number, duree: number, j: JeuDeBatterie) {
+    const temps = n % 4;
+    if (j.decompte) {
+      this.jouer('baguettes', heure, temps === 0 ? 0.9 : 0.4);
+      return;
+    }
     const croche = heure + ratioSwing(60 / duree) * duree;
-    const tempsDansMesure = numeroTemps % 4;
-    const deuxOuQuatre = tempsDansMesure === 1 || tempsDansMesure === 3;
-    const niveau = [0, 0.6, 0.8, 1][this.intensite];
+    const deuxOuQuatre = temps === 1 || temps === 3;
+    const niveau = [0, 0.6, 0.8, 1][j.niveau];
+
+    if (this.crashAuProchainTemps) {
+      this.jouer('crash', heure, 0.2 + 0.12 * j.niveau);
+      this.jouer('grosseCaisse', heure, 0.5 + 0.1 * j.niveau);
+      this.crashAuProchainTemps = false;
+    }
 
     // Ride : « ding, ding-ga, ding, ding-ga », accent sur 2 et 4.
     this.jouer('ride', heure, niveau * (deuxOuQuatre ? 1 : 0.8));
     if (deuxOuQuatre) {
       this.jouer('ride', croche, niveau * 0.55);
-      this.jouer('charleston', heure, 0.5 + 0.15 * this.intensite);
+      this.jouer('charleston', heure, 0.5 + 0.15 * j.niveau);
     }
 
     // Grosse caisse effleurée sur les quatre temps (intensité 2 et 3).
-    if (this.intensite >= 2) this.jouer('grosseCaisse', heure, this.intensite === 2 ? 0.25 : 0.35);
+    if (j.niveau >= 2) this.jouer('grosseCaisse', heure, j.niveau === 2 ? 0.2 : 0.3);
 
-    // Petites notes de caisse claire sur le contretemps, au hasard.
-    if (Math.random() < [0, 0, 0.15, 0.3][this.intensite]) {
-      this.jouer('caisseClaire', croche, this.intensite === 2 ? 0.25 : 0.45);
+    // Relance de fin de section : triolet de caisse claire sur le dernier temps, crash sur le 1 qui suit.
+    if (temps === 3 && j.finDeSection && (j.niveau >= 2 || Math.random() < 0.4)) {
+      [0, 1 / 3, 2 / 3].forEach((f, k) => this.jouer('caisseClaire', heure + f * duree, 0.4 + 0.12 * k + 0.05 * j.niveau));
+      this.jouer('grosseCaisse', heure + (2 / 3) * duree, 0.5);
+      this.crashAuProchainTemps = true;
+      return;
     }
-
-    // Intensité 3 : relance appuyée à la fin de chaque groupe de 4 mesures.
-    if (this.intensite === 3 && numeroTemps % 16 === 15) {
-      this.jouer('caisseClaire', croche, 0.8);
-      this.jouer('grosseCaisse', croche, 0.7);
+    // Le sax termine une phrase : caisse claire et grosse caisse ensemble sur le « et », pour lui répondre.
+    if (j.finDePhrase && Math.random() < [0, 0.35, 0.6, 0.75][j.niveau]) {
+      this.jouer('caisseClaire', croche, 0.45 + 0.1 * j.niveau);
+      this.jouer('grosseCaisse', croche, 0.5);
+      if (j.niveau === 3 && Math.random() < 0.4) this.crashAuProchainTemps = true;
+      return;
+    }
+    // Petites notes de caisse claire sur le contretemps : moins quand le sax joue, plus dans ses silences.
+    if (Math.random() < [0, 0.05, 0.15, 0.3][j.niveau] * (j.saxActif ? 0.6 : 1.6)) {
+      this.jouer('caisseClaire', croche, j.niveau === 3 ? 0.3 : 0.2);
     }
   }
 

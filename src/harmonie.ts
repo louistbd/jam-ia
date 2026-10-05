@@ -52,7 +52,8 @@ const ANTICIPATION = 0.08; // s : une note attaquée juste avant le temps 1 comp
 const PREUVE_ACCORD = 0.15; // s de notes dans la mesure pour proposer un nouvel accord
 const MESURES_GARDEES = 8;
 
-const MARGE_CHANGEMENT = 0.1; // avance qu'un accord doit avoir sur la tonique pour la quitter
+const MARGE_CHANGEMENT = 0.1; // avance qu'un accord doit avoir sur l'accord attendu pour le remplacer
+const QUINTE = 0.05; // préférence pour l'enchaînement naturel du jazz : la fondamentale descend d'une quinte
 
 const zeros = () => new Array<number>(12).fill(0);
 const somme = (t: number[]) => t.reduce((a, b) => a + b, 0);
@@ -160,20 +161,21 @@ export class Harmonie {
 
   // Cerveau : l'accord que le groupe jouera à la mesure suivante, choisi parmi les accords de la gamme
   // d'après les notes de la mesure en cours (et un peu de la précédente, pour un jeu très aéré).
-  // Sans indice clair : la tonique.
-  accordSuivant(actuel: Accord | null): Accord | null {
+  // Sans indice clair : l'accord attendu (un retour II – V en fin de section), sinon la tonique.
+  accordSuivant(actuel: Accord | null, attendu: Accord | null = null): Accord | null {
     if (!this.gamme) return null;
     const [avant, courante] = [this.mesures.at(-2), this.mesures.at(-1)];
     const poids = zeros().map((_, i) => (courante?.poids[i] ?? 0) + 0.25 * (avant?.poids[i] ?? 0));
     const candidats = accordsDeLaGamme(this.gamme);
-    const tonique = candidats[0];
+    const parDefaut = attendu ?? candidats[0];
     const total = somme(poids);
-    if (total < PREUVE_ACCORD) return tonique;
-    // Ici la préférence pour la tonique passe par la marge : pas de bonus en plus.
-    let meilleur = tonique;
-    for (const a of candidats) if (this.score(poids, total, a, actuel, false) > this.score(poids, total, meilleur, actuel, false)) meilleur = a;
-    const avance = this.score(poids, total, meilleur, actuel, false) - this.score(poids, total, tonique, actuel, false);
-    return avance < MARGE_CHANGEMENT ? tonique : meilleur;
+    if (total < PREUVE_ACCORD) return parDefaut;
+    // La préférence pour l'accord attendu passe par la marge : pas de bonus de tonique en plus.
+    const note = (a: Accord) =>
+      this.score(poids, total, a, actuel, false) +
+      (actuel && (a.fondamentale - actuel.fondamentale + 12) % 12 === 5 ? QUINTE : 0);
+    const meilleur = candidats.reduce((m, a) => (note(a) > note(m) ? a : m));
+    return note(meilleur) - note(parDefaut) < MARGE_CHANGEMENT ? parDefaut : meilleur;
   }
 
   private accordDe(poids: number[], precedent: Accord | null, candidats: Accord[]): Accord | null {
@@ -215,6 +217,52 @@ export function fonctionDansAccord(note: number, accord: Accord) {
     return ['fondamentale', '', '', 'tierce', 'tierce', 'quarte', 'quinte ♭', 'quinte', '', septieme, 'septième', 'septième'][i];
   }
   return ['', '♭9', '9e', '♯9', 'tierce maj.', '11e', '♯11', 'quinte juste', '♭13', '13e', '♭7', '7e maj.'][i];
+}
+
+// Une note dans un accord : note de l'accord, tension admise, ou note étrangère.
+export function placeDansAccord(note: number, accord: Accord): 'accord' | 'tension' | 'dehors' {
+  const i = (note - accord.fondamentale + 120) % 12;
+  const def = ACCORDS[accord.type];
+  return def.notes.includes(i) ? 'accord' : def.tensions.includes(i) ? 'tension' : 'dehors';
+}
+
+// Gamme type de chaque accord, quand la tonalité ne dit rien de mieux.
+const GAMMES_PAR_ACCORD: Record<TypeAccord, number[]> = {
+  maj7: [0, 2, 4, 5, 7, 9, 11],
+  '6': [0, 2, 4, 5, 7, 9, 11],
+  '7': [0, 2, 4, 5, 7, 9, 10],
+  m7: [0, 2, 3, 5, 7, 9, 10],
+  m6: [0, 2, 3, 5, 7, 9, 10],
+  'm(maj7)': [0, 2, 3, 5, 7, 9, 11],
+  'm7♭5': [0, 1, 3, 5, 6, 8, 10],
+  dim7: [0, 2, 3, 5, 6, 8, 9, 11],
+  '7sus4': [0, 2, 4, 5, 7, 9, 10],
+};
+const DOMINANTE_MINEURE = [0, 1, 4, 5, 7, 8, 10]; // Mi7 qui va vers La mineur : ♭9 et ♭13
+
+// Gamme de l'accord, celle où la contrebasse marche et où le piano prend ses tensions.
+// - Accord de la tonalité : les notes de la tonalité (Mi m7 en Do majeur : Mi phrygien).
+// - Une seule note hors tonalité (La7 en Do majeur : le Do♯) : elle remplace sa voisine (Do).
+// - Plus loin de la tonalité, ou en blues : la gamme type de l'accord ; une dominante qui va
+//   vers un accord mineur de la tonalité prend ♭9 et ♭13.
+export function gammeDeLAccord(accord: Accord, gamme: Gamme | null): number[] {
+  const r = accord.fondamentale;
+  const tons = ACCORDS[accord.type].notes.map((n) => (r + n) % 12);
+  const type = (intervalles: number[]) => intervalles.map((n) => (r + n) % 12).sort((a, b) => a - b);
+  if (!gamme || gamme.type === 'blues') return type(GAMMES_PAR_ACCORD[accord.type]);
+  const notes = notesDeLaGamme(gamme);
+  const dehors = tons.filter((t) => !notes.includes(t));
+  if (dehors.length === 0) return [...notes].sort((a, b) => a - b);
+  if (dehors.length === 1) {
+    const t = dehors[0];
+    // Une note « montée » (tierce, sixte, septième majeures, neuvième) remplace celle du dessous ; une note « baissée », celle du dessus.
+    const monte = [2, 4, 9, 11].includes((t - r + 12) % 12);
+    const voisine = (t + (monte ? 11 : 1)) % 12;
+    return [...notes.filter((n) => n !== voisine || tons.includes(n)), t].sort((a, b) => a - b);
+  }
+  const resolution = accordsDeLaGamme(gamme).find((a) => a.fondamentale === (r + 5) % 12);
+  if (accord.type === '7' && resolution && ['m7', 'm7♭5', 'm6'].includes(resolution.type)) return type(DOMINANTE_MINEURE);
+  return type(GAMMES_PAR_ACCORD[accord.type]);
 }
 
 // Degré d'une note dans la gamme (1 = tonique).

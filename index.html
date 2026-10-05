@@ -11,6 +11,7 @@
         --accent: #ffb547; --vert: #3ecf8e; --rouge: #ef5b5b;
       }
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       body { margin: 0; min-height: 100vh; background: var(--fond); color: var(--texte); font: 16px/1.4 system-ui, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
       main { max-width: 760px; margin: 0 auto; padding: 20px 16px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
       .ecoute > * { min-width: 0; }
@@ -47,6 +48,26 @@
       #tonalite { font-size: 3.4rem; font-weight: 700; line-height: 1; }
       #couleur { font-size: 1.3rem; color: var(--accent); font-weight: 600; }
       .muet { color: var(--eteint) !important; }
+      /* Couleur de la note : dans l'accord, tension, étrangère */
+      .note-accord { color: var(--vert); }
+      .note-tension { color: var(--accent); }
+      .note-dehors { color: var(--rouge); }
+
+      /* Choix du mode */
+      .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--carte); border: 1px solid var(--bord); border-radius: 16px; padding: 6px; }
+      .modes button { border: 0; border-radius: 11px; padding: 12px; background: transparent; color: var(--doux); font-family: inherit; cursor: pointer; text-align: left; }
+      .modes button strong { display: block; font-size: 1.05rem; color: var(--texte); }
+      .modes button span { font-size: 0.85rem; }
+      .modes button.actif { background: var(--carte-2); box-shadow: inset 0 0 0 1px var(--accent); }
+      .modes button:disabled { cursor: default; opacity: 0.6; }
+      .modes button.actif:disabled { opacity: 1; }
+
+      /* Réglages de la grille */
+      .reglages-grille { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: end; }
+      .reglages-grille label { display: grid; gap: 6px; }
+      .reglages-grille select { padding: 8px 10px; min-width: 190px; }
+      #info-grille { flex-basis: 100%; margin: 0; min-height: 0; }
+      #info-grille:empty { display: none; }
       .historique { display: flex; gap: 6px; flex-wrap: wrap; min-height: 30px; }
       .historique span { background: var(--carte-2); border-radius: 8px; padding: 4px 9px; font-size: 0.9rem; color: var(--doux); }
       .historique span:last-child { color: var(--texte); }
@@ -60,7 +81,9 @@
       .case small { color: var(--doux); font-size: 0.75rem; }
       .case div { font-size: 1.35rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .case em { display: block; font-style: normal; color: var(--doux); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .case.courante { border-color: var(--accent); }
+      .case.courante { border-color: var(--accent); background: #2a2417; }
+      .case.section { box-shadow: inset 3px 0 0 var(--eteint); }
+      .case.deux div { font-size: 1.05rem; }
       .case.suivante { border-style: dashed; opacity: 0.65; }
 
       /* Jauges */
@@ -117,6 +140,11 @@
         <span id="etat-micro" class="pastille">Micro inactif · casque obligatoire</span>
       </header>
 
+      <section class="modes" role="group" aria-label="Mode">
+        <button data-mode="jam" class="actif"><strong>Jam</strong><span>le groupe te suit</span></button>
+        <button data-mode="grille"><strong>Grille</strong><span>tu joues sur une grille, pour t'entraîner</span></button>
+      </section>
+
       <section class="carte pulsation" aria-label="Pulsation">
         <div class="points">
           <div class="point premier"></div><div class="point"></div><div class="point"></div><div class="point"></div>
@@ -136,15 +164,22 @@
           <div id="historique" class="historique"></div>
         </section>
         <section class="carte">
-          <span class="etiquette">Gamme (pour l'alto)</span>
+          <span id="titre-gamme" class="etiquette">Ta gamme (pour l'alto)</span>
           <div class="grand"><span id="tonalite" class="muet">–</span><span id="couleur"></span></div>
           <div id="armure" class="aide">Joue quelques phrases…</div>
           <div id="notes-gamme" class="historique"></div>
         </section>
       </div>
 
+      <section id="reglages-grille" class="carte reglages-grille" hidden>
+        <label><span class="etiquette">Style</span><select id="style-grille"><option value="hasard">Au hasard</option></select></label>
+        <label><span class="etiquette">Tonalité (pour l'alto)</span><select id="tonalite-grille"><option value="hasard">Au hasard</option></select></label>
+        <button id="nouvelle-grille" class="tap">Nouvelle grille</button>
+        <div id="info-grille" class="aide"></div>
+      </section>
+
       <section class="carte">
-        <span class="etiquette">Grille · l'accord du groupe, et en dessous celui que tu as joué</span>
+        <span id="titre-grille" class="etiquette">Grille · l'accord du groupe, et en dessous celui que tu as joué</span>
         <div id="grille" class="grille"></div>
       </section>
 
@@ -179,10 +214,10 @@
         </div>
         <input id="volume-batterie" type="range" min="0" max="100" value="80" aria-label="Volume de la batterie" />
         <span class="etiquette">Contrebasse</span>
-        <span class="aide">entre quand ta gamme est stable</span>
+        <span id="aide-contrebasse" class="aide">entre quand ta gamme est stable</span>
         <input id="volume-contrebasse" type="range" min="0" max="100" value="80" aria-label="Volume de la contrebasse" />
         <span class="etiquette">Piano</span>
-        <span class="aide">entre deux mesures après</span>
+        <span id="aide-piano" class="aide">entre deux mesures après</span>
         <input id="volume-piano" type="range" min="0" max="100" value="80" aria-label="Volume du piano" />
       </section>
 

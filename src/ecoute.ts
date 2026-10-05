@@ -25,6 +25,7 @@ export class Ecoute {
   dureeMesure = 2;
   harmonie = new Harmonie();
   dernieresNotes: number[] = []; // les 8 dernières notes attaquées
+  derniereActivite = -Infinity; // heure (horloge audio) de la dernière analyse où le sax jouait
 
   private historique: { heure: number; rms: number }[] = [];
   private attaques: number[] = [];
@@ -46,7 +47,7 @@ export class Ecoute {
     ctx.createMediaStreamSource(flux).connect(noeud);
     // Une note est datée à son analyse, soit après le aller-retour son → casque → micro → analyse.
     // On recule d'autant pour la ranger dans la bonne mesure.
-    const latence = ctx.baseLatency + (ctx.outputLatency || 0) + 0.01;
+    const latence = (ctx.baseLatency || 0) + (ctx.outputLatency || 0) + 0.01;
     return new Ecoute(noeud, latence);
   }
 
@@ -94,6 +95,7 @@ export class Ecoute {
       if (midi !== null) this.derniereNote = midi;
       this.note = midi;
     }
+    if (this.note !== null) this.derniereActivite = heure;
     this.harmonie.ajouter(this.note, heure - this.latence, this.dureeMesure);
 
     // Calibrage : le volume moyen des premières notes devient le milieu de l'échelle.
