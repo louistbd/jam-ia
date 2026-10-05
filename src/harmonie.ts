@@ -45,7 +45,7 @@ export const ACCORDS = {
 };
 
 const OUBLI = 3; // s : une note jouée il y a 3 s pèse 2,7 fois moins (~8 s de mémoire)
-const PREUVE_MIN = 2; // s de notes avant d'annoncer une première gamme
+const PREUVE_MIN = 1.5; // s de notes jouées (au total, pauses non comptées) avant d'annoncer une première gamme
 const SEUIL_VALIDATION = 0.6; // ≈ avoir mené pendant une mesure (l'avance s'use au rythme d'une mesure)
 const POIDS_FIN_PHRASE = 0.5; // s ajoutées à la note qui termine une phrase (elle sonne comme une tonique)
 const ANTICIPATION = 0.08; // s : une note attaquée juste avant le temps 1 compte pour la nouvelle mesure
@@ -84,6 +84,7 @@ export class Harmonie {
   private fins = zeros();
   private derniereHeure = -1;
   private notePrecedente: number | null = null;
+  private tempsJoue = 0; // ne s'efface pas : les respirations entre les phrases ne retardent pas la gamme
   private avance = new Map<string, number>(); // temps passé en tête, récent, par gamme
   private aVenir: { numero: number; debut: number }[] = [];
 
@@ -125,7 +126,8 @@ export class Harmonie {
       courante.accord = this.accordDe(courante.poids, this.mesures.at(-2)?.accord ?? null, TOUS_LES_ACCORDS);
     }
 
-    if (somme(this.poids) < PREUVE_MIN) return;
+    this.tempsJoue += dt;
+    if (this.tempsJoue < PREUVE_MIN) return;
     // Une gamme n'est validée qu'après avoir mené l'essentiel d'une mesure.
     const meilleure = this.meilleureGamme();
     const cle = `${meilleure.tonique}-${meilleure.type}`;

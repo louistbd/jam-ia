@@ -145,6 +145,13 @@ function afficher() {
   $('joue-contrebasse').classList.toggle('actif', jouent.contrebasse);
   $('joue-piano').classList.toggle('actif', jouent.piano);
   $('joue-sax').classList.toggle('actif', ecoute?.note != null);
+  // Ce que le groupe attend, tant qu'il n'est pas au complet.
+  const gammeTrouvee = ecoute?.harmonie.gamme;
+  $('etat-groupe').textContent = !session || jouent.piano
+    ? ''
+    : !gammeTrouvee
+      ? 'Joue quelques phrases : la contrebasse et le piano entrent dès que le groupe a reconnu ta gamme.'
+      : 'Gamme reconnue : la contrebasse entre, le piano la suit deux mesures après.';
 
   if (ecoute) {
     const e = ecoute;

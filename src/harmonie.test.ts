@@ -76,6 +76,17 @@ for (let tour = 0; tour < 8; tour++) {
 }
 verifier(stable.gamme?.tonique === 7 && changements === 0, `Sol majeur + notes de passage → ${nomGamme(stable.gamme)}, ${changements} changement(s)`);
 
+// 2 bis. Avec des respirations : phrases de 2 s séparées de 2 s de silence, la gamme doit venir quand même.
+const respire = new Harmonie();
+let trouveeA = null as number | null;
+const debutRespire = heure;
+while (heure - debutRespire < 20 && trouveeA === null) {
+  jouer(respire, [[65, 0.5], [69, 0.5], [72, 0.5], [70, 0.5], [69, 0.5], [67, 0.5], [65, 0.5], [64, 0.5], [null, 4]], () => {
+    if (respire.gamme && trouveeA === null) trouveeA = heure - debutRespire;
+  });
+}
+verifier(trouveeA !== null && trouveeA < 12, `phrases avec respirations → ${nomGamme(respire.gamme)} après ${trouveeA?.toFixed(1)} s`);
+
 // 3. Accord de chaque mesure : II-V-I en Do, une mesure par accord (4 temps = 8 croches de 0,25 s).
 const grille = new Harmonie();
 heure = prochaineMesure = 0;

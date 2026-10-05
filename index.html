@@ -30,6 +30,8 @@
       .musiciens { display: flex; flex-wrap: wrap; gap: 6px; }
       .musicien { font-size: 0.8rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--bord); background: var(--carte-2); color: var(--eteint); transition: color 0.2s, border-color 0.2s; }
       .musicien.actif { color: var(--texte); border-color: var(--vert); }
+      #etat-groupe { flex-basis: 100%; margin: 0; min-height: 0; }
+      #etat-groupe:empty { display: none; }
       .points { display: flex; gap: 14px; }
       .point { width: 34px; height: 34px; border-radius: 50%; background: var(--carte-2); border: 2px solid var(--bord); transition: background 0.06s, transform 0.06s; }
       .point.actif { background: var(--texte); border-color: var(--texte); transform: scale(1.08); }
@@ -123,6 +125,7 @@
           <span id="joue-sax" class="musicien">Sax</span><span id="joue-batterie" class="musicien">Batterie</span><span id="joue-contrebasse" class="musicien">Contrebasse</span><span id="joue-piano" class="musicien">Piano</span>
         </div>
         <div class="mesure"><span class="etiquette">Mesure · 4/4</span><strong id="mesure" class="chiffres">–</strong></div>
+        <div id="etat-groupe" class="aide"></div>
       </section>
 
       <div class="ecoute">
