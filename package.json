@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --open",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "test": "node src/tonalite.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

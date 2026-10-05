@@ -2,26 +2,50 @@ import { Horloge } from './horloge';
 import { Batterie, type Intensite } from './batterie';
 import { Ecoute } from './ecoute';
 
-const NOMS = ['Do', 'Do♯', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'Si♭', 'Si'];
+// Affichage seulement : tout est calculé en son réel, puis transposé pour l'alto.
+const NOTES = ['Do', 'Do♯', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'Si♭', 'Si'];
+const TONIQUES_BEMOLS = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 const SIXTE_MAJEURE = 9; // l'alto lit une sixte majeure au-dessus du son réel
+const TEMPO_MIN = 60;
+const TEMPO_MAX = 240;
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const noteJouee = $('note-jouee');
-const jaugeMicro = $('jauge-micro');
-const jaugeIntensite = $('jauge-intensite');
-const jaugeDensite = $('jauge-densite');
-const affichageDensite = $('densite');
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const points = document.querySelectorAll<HTMLElement>('.point');
+const boutonsIntensite = document.querySelectorAll<HTMLButtonElement>('.segments button');
 const tempo = $<HTMLInputElement>('tempo');
-const affichageBpm = $('bpm');
+const accel = $<HTMLInputElement>('accel');
+const accelPas = $<HTMLSelectElement>('accel-pas');
+const accelMesures = $<HTMLSelectElement>('accel-mesures');
+const volume = $<HTMLInputElement>('volume');
 const marche = $<HTMLButtonElement>('marche');
-const boutonsIntensite = document.querySelectorAll<HTMLButtonElement>('.intensite button');
 
 let ctx: AudioContext | null = null;
 let ecoute: Ecoute | null = null;
-let session: { horloge: Horloge; batterie: Batterie; volume: GainNode } | null = null;
+let session: { horloge: Horloge; batterie: Batterie; sortie: GainNode } | null = null;
+let bpm = 120;
 let intensite: Intensite = 2;
+let tempsProgrammes: { n: number; heure: number }[] = []; // pour allumer les points au bon moment
 
-tempo.oninput = () => (affichageBpm.innerHTML = `${tempo.value} <small>bpm</small>`);
+function changerTempo(v: number) {
+  bpm = Math.round(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, v)));
+  tempo.value = String(bpm);
+  $('bpm').textContent = String(bpm);
+  if (session) session.horloge.bpm = bpm; // pris en compte dès le temps suivant
+  if (ecoute) ecoute.dureeMesure = 240 / bpm;
+}
+
+tempo.oninput = () => changerTempo(Number(tempo.value));
+$('moins').onclick = () => changerTempo(bpm - 1);
+$('plus').onclick = () => changerTempo(bpm + 1);
+
+// Tap : moyenne des derniers intervalles tapés ; une pause de plus de 2 s recommence.
+let taps: number[] = [];
+$('tap').onclick = () => {
+  const t = performance.now();
+  if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+  taps = [...taps, t].slice(-5);
+  if (taps.length >= 2) changerTempo((60000 * (taps.length - 1)) / (t - taps[0]));
+};
 
 boutonsIntensite.forEach((bouton) => {
   bouton.onclick = () => {
@@ -31,12 +55,17 @@ boutonsIntensite.forEach((bouton) => {
   };
 });
 
+volume.oninput = () => session?.sortie.gain.setTargetAtTime(Number(volume.value) / 100, ctx!.currentTime, 0.02);
+
 marche.onclick = async () => {
   if (session) {
     // Arrêt : on coupe l'horloge et on éteint en douceur ce qui était déjà programmé.
     session.horloge.arreter();
-    session.volume.gain.setTargetAtTime(0, ctx!.currentTime, 0.05);
+    session.sortie.gain.setTargetAtTime(0, ctx!.currentTime, 0.05);
     session = null;
+    tempsProgrammes = [];
+    points.forEach((p) => p.classList.remove('actif'));
+    $('mesure').textContent = '–';
   } else {
     marche.disabled = true;
     marche.textContent = 'Chargement…';
@@ -51,39 +80,81 @@ marche.onclick = async () => {
         marche.textContent = 'Démarrer';
         return;
       }
-      requestAnimationFrame(afficher);
+      $('etat-micro').textContent = 'Micro actif';
+      $('etat-micro').classList.add('actif');
     }
-    ecoute.dureeMesure = (4 * 60) / Number(tempo.value);
-    const volume = ctx.createGain();
-    volume.gain.value = 0.9;
-    volume.connect(ctx.destination);
-    const batterie = await Batterie.creer(ctx, volume);
+    ecoute.dureeMesure = 240 / bpm;
+    const sortie = ctx.createGain();
+    sortie.gain.value = Number(volume.value) / 100;
+    sortie.connect(ctx.destination);
+    const batterie = await Batterie.creer(ctx, sortie);
     batterie.intensite = intensite;
-    const horloge = new Horloge(ctx, Number(tempo.value), (n, heure, duree) =>
-      batterie.jouerTemps(n, heure, duree),
-    );
+    const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
+      batterie.jouerTemps(n, heure, duree);
+      tempsProgrammes.push({ n, heure });
+      // Accélération progressive : on monte au début de chaque bloc de mesures.
+      if (accel.checked && n > 0 && n % (4 * Number(accelMesures.value)) === 0) {
+        changerTempo(bpm + Number(accelPas.value));
+      }
+    });
     horloge.demarrer();
-    session = { horloge, batterie, volume };
+    session = { horloge, batterie, sortie };
     marche.disabled = false;
   }
-  // Le tempo ne change pas pendant la session.
-  tempo.disabled = session !== null;
   marche.textContent = session ? 'Arrêter' : 'Démarrer';
   marche.classList.toggle('joue', session !== null);
 };
 
-// Affichage seulement : la note est transposée pour l'alto, en notation internationale (Do4 = do du milieu du piano).
-// La dernière note reste affichée (grisée) pendant les silences.
-function afficher() {
-  const e = ecoute!;
-  if (e.note !== null) {
-    const ecrite = e.note + SIXTE_MAJEURE;
-    noteJouee.textContent = NOMS[ecrite % 12] + (Math.floor(ecrite / 12) - 1);
+// Clavier : Espace pour démarrer/arrêter, flèches pour le tempo.
+document.addEventListener('click', (e) => (e.target as HTMLElement).closest('button')?.blur());
+document.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLSelectElement) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    marche.click();
+  } else if (!(e.target instanceof HTMLInputElement) && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+    e.preventDefault();
+    changerTempo(bpm + (e.code === 'ArrowUp' ? 1 : -1));
   }
-  noteJouee.classList.toggle('muette', e.note === null);
-  jaugeMicro.style.width = `${100 * Math.max(0, (20 * Math.log10(e.niveau) + 60) / 60)}%`;
-  jaugeIntensite.style.width = `${100 * e.intensite}%`;
-  jaugeDensite.style.width = `${100 * Math.min(1, e.densite / 8)}%`;
-  affichageDensite.textContent = String(e.densite);
+});
+
+function afficher() {
+  // Pulsation : on allume le point du temps qu'on entend en ce moment.
+  if (ctx && session) {
+    const entendu = ctx.getOutputTimestamp().contextTime || ctx.currentTime;
+    while (tempsProgrammes.length && tempsProgrammes[0].heure <= entendu) {
+      const { n } = tempsProgrammes.shift()!;
+      points.forEach((p, i) => p.classList.toggle('actif', i === n % 4));
+      $('mesure').textContent = String(Math.floor(n / 4) + 1);
+    }
+  }
+
+  if (ecoute) {
+    const e = ecoute;
+    if (e.note !== null) {
+      const ecrite = e.note + SIXTE_MAJEURE;
+      $('note').textContent = NOTES[ecrite % 12];
+      $('octave').textContent = String(Math.floor(ecrite / 12) - 1);
+    }
+    $('note').classList.toggle('muet', e.note === null);
+    $('historique').innerHTML = e.dernieresNotes
+      .map((n) => `<span>${NOTES[(n + SIXTE_MAJEURE) % 12]}</span>`)
+      .join('');
+
+    const cle = e.tonalite.cle;
+    if (cle) {
+      const tonique = (cle.tonique + SIXTE_MAJEURE) % 12;
+      $('tonalite').textContent = (cle.couleur === 'mineur' ? NOTES : TONIQUES_BEMOLS)[tonique];
+      $('couleur').textContent = cle.couleur;
+      $('tonalite').classList.remove('muet');
+      $('aide-tonalite').textContent = '';
+    }
+
+    $('jauge-micro').style.width = `${100 * Math.max(0, (20 * Math.log10(e.niveau) + 60) / 60)}%`;
+    $('jauge-intensite').style.width = `${100 * e.intensite}%`;
+    $('jauge-densite').style.width = `${100 * Math.min(1, e.densite / 8)}%`;
+    $('densite').textContent = String(e.densite);
+  }
   requestAnimationFrame(afficher);
 }
+requestAnimationFrame(afficher);

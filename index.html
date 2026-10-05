@@ -4,76 +4,157 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Jam IA</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
     <style>
-      :root { --fond: #0f0d0b; --carte: #1b1815; --bord: #2c2722; --texte: #f3ece2; --doux: #9c9285; --cuivre: #e0a34a; --vert: #5fb37a; --rouge: #d0573f; }
+      :root {
+        --fond: #0e1014; --carte: #171a20; --carte-2: #1f232b; --bord: #272c35;
+        --texte: #eef1f5; --doux: #8b93a1; --eteint: #3a404b;
+        --accent: #ffb547; --vert: #3ecf8e; --rouge: #ef5b5b;
+      }
       * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at top, #2a2018 0%, var(--fond) 60%); color: var(--texte); font: 18px/1.4 Inter, system-ui, sans-serif; display: flex; justify-content: center; padding: 32px 16px; }
-      main { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 20px; }
-      header { display: flex; align-items: baseline; justify-content: space-between; }
-      h1 { margin: 0; font: 2rem 'DM Serif Display', serif; color: var(--cuivre); letter-spacing: 0.02em; }
-      .casque { color: var(--doux); font-size: 0.9rem; }
-      .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 18px; padding: 24px; }
-      .scene { text-align: center; padding: 36px 24px; }
-      .etiquette { color: var(--doux); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.12em; }
-      #note-jouee { font: 9rem/1 'DM Serif Display', serif; margin: 12px 0 4px; min-height: 1em; transition: color 0.15s; }
-      #note-jouee.muette { color: #4a433b; }
-      .jauges { display: grid; gap: 14px; }
-      .jauge { display: grid; grid-template-columns: 140px 1fr 40px; align-items: center; gap: 12px; }
-      .barre { height: 14px; background: #2a251f; border-radius: 7px; overflow: hidden; }
-      .barre div { height: 100%; width: 0; border-radius: 7px; background: linear-gradient(90deg, var(--vert), var(--cuivre)); transition: width 0.08s linear; }
-      .valeur { color: var(--doux); text-align: right; font-variant-numeric: tabular-nums; }
-      .reglages { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; }
-      .tempo { display: flex; flex-direction: column; gap: 8px; }
-      #bpm { font: 2.6rem 'DM Serif Display', serif; }
-      #bpm small { font: 1rem Inter, sans-serif; color: var(--doux); }
-      input[type=range] { width: 100%; accent-color: var(--cuivre); }
-      .intensite { display: flex; gap: 6px; background: #2a251f; padding: 5px; border-radius: 12px; }
-      .intensite button { font: 600 1.1rem Inter, sans-serif; width: 52px; height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--doux); cursor: pointer; }
-      .intensite button.actif { background: var(--cuivre); color: #1b1408; }
-      #marche { font: 600 1.4rem Inter, sans-serif; padding: 20px; border: 0; border-radius: 14px; background: var(--vert); color: #0d1a11; cursor: pointer; transition: transform 0.1s, background 0.2s; }
-      #marche:active { transform: scale(0.98); }
+      body { margin: 0; min-height: 100vh; background: var(--fond); color: var(--texte); font: 16px/1.4 system-ui, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+      main { max-width: 760px; margin: 0 auto; padding: 20px 16px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+      .ecoute > * { min-width: 0; }
+      .chiffres { font-variant-numeric: tabular-nums; }
+      .etiquette { color: var(--doux); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+      .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 16px; padding: 18px 20px; }
+
+      header { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; align-items: center; }
+      h1 { margin: 0; font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; }
+      .pastille { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--doux); }
+      .pastille::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--eteint); }
+      .pastille.actif { color: var(--texte); }
+      .pastille.actif::before { background: var(--vert); box-shadow: 0 0 8px var(--vert); }
+
+      /* Pulsation : un point par temps, le 1 plus marqué */
+      .pulsation { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .points { display: flex; gap: 14px; }
+      .point { width: 34px; height: 34px; border-radius: 50%; background: var(--carte-2); border: 2px solid var(--bord); transition: background 0.06s, transform 0.06s; }
+      .point.actif { background: var(--texte); border-color: var(--texte); transform: scale(1.08); }
+      .point.premier.actif { background: var(--accent); border-color: var(--accent); }
+      .mesure { text-align: right; }
+      .mesure strong { display: block; font-size: 1.8rem; font-weight: 700; line-height: 1.1; }
+
+      /* Note et tonalité */
+      .ecoute { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }
+      .grand { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 10px; min-height: 6.2rem; }
+      #note { font-size: 6rem; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+      #octave { font-size: 1.6rem; color: var(--doux); font-weight: 600; }
+      #tonalite { font-size: 3.4rem; font-weight: 700; line-height: 1; }
+      #couleur { font-size: 1.3rem; color: var(--accent); font-weight: 600; }
+      .muet { color: var(--eteint) !important; }
+      .historique { display: flex; gap: 6px; flex-wrap: wrap; min-height: 30px; }
+      .historique span { background: var(--carte-2); border-radius: 8px; padding: 4px 9px; font-size: 0.9rem; color: var(--doux); }
+      .historique span:last-child { color: var(--texte); }
+      .aide { color: var(--doux); font-size: 0.9rem; }
+
+      /* Jauges */
+      .jauges { display: grid; gap: 12px; }
+      .jauge { display: grid; grid-template-columns: 130px 1fr 32px; align-items: center; gap: 12px; }
+      .barre { height: 10px; background: var(--carte-2); border-radius: 5px; overflow: hidden; }
+      .barre div { height: 100%; width: 0; background: var(--vert); border-radius: 5px; transition: width 0.08s linear; }
+      #jauge-intensite { background: var(--accent); }
+      .valeur { text-align: right; color: var(--doux); }
+
+      /* Tempo */
+      .tempo-ligne { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; }
+      .rond { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--bord); background: var(--carte-2); color: var(--texte); font-size: 1.6rem; cursor: pointer; }
+      .rond:hover, .tap:hover { border-color: var(--doux); }
+      .bpm { flex: 1; text-align: center; }
+      #bpm { font-size: 3.6rem; font-weight: 700; line-height: 1; }
+      .bpm small { color: var(--doux); font-weight: 600; margin-left: 4px; }
+      .tap { height: 52px; padding: 0 22px; border-radius: 26px; border: 1px solid var(--bord); background: var(--carte-2); color: var(--texte); font-family: inherit; font-weight: 600; font-size: 1rem; cursor: pointer; }
+      input[type=range] { width: 100%; accent-color: var(--accent); }
+      .accel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; color: var(--doux); }
+      .accel input { accent-color: var(--accent); width: 18px; height: 18px; }
+      select { background: var(--carte-2); color: var(--texte); border: 1px solid var(--bord); border-radius: 8px; padding: 4px 6px; font: inherit; }
+
+      /* Batterie */
+      .batterie { display: grid; grid-template-columns: auto 1fr; gap: 14px 20px; align-items: center; }
+      .segments { display: inline-flex; background: var(--carte-2); border-radius: 10px; padding: 4px; gap: 4px; }
+      .segments button { border: 0; background: transparent; color: var(--doux); font-family: inherit; font-weight: 600; font-size: 0.95rem; padding: 8px 16px; border-radius: 7px; cursor: pointer; }
+      .segments button.actif { background: var(--accent); color: #1a1205; }
+
+      #marche { border: 0; border-radius: 14px; padding: 18px; font-family: inherit; font-weight: 700; font-size: 1.25rem; background: var(--vert); color: #06210f; cursor: pointer; }
       #marche.joue { background: var(--rouge); color: #fff; }
       #marche:disabled { opacity: 0.6; cursor: wait; }
-      @media (max-width: 560px) { #note-jouee { font-size: 6rem; } .reglages { grid-template-columns: 1fr; } }
+      .raccourcis { text-align: center; color: var(--doux); font-size: 0.8rem; }
+      kbd { border: 1px solid var(--bord); border-radius: 4px; padding: 1px 5px; font: inherit; }
+
+      @media (max-width: 600px) {
+        .ecoute { grid-template-columns: 1fr; }
+        #note { font-size: 4.5rem; }
+        .batterie { grid-template-columns: 1fr; }
+        .jauge { grid-template-columns: 100px 1fr 28px; }
+        .tempo-ligne { gap: 8px; }
+        .rond, .tap { height: 44px; }
+        .rond { width: 44px; }
+        .tap { padding: 0 14px; }
+        #bpm { font-size: 2.6rem; }
+      }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <h1>Jam IA</h1>
-        <span class="casque">🎧 Au casque uniquement</span>
+        <h1>Jam IA · sax alto</h1>
+        <span id="etat-micro" class="pastille">Micro inactif · casque obligatoire</span>
       </header>
 
-      <section class="carte scene">
-        <div class="etiquette">Note jouée (écrite pour l'alto)</div>
-        <div id="note-jouee" class="muette">–</div>
+      <section class="carte pulsation" aria-label="Pulsation">
+        <div class="points">
+          <div class="point premier"></div><div class="point"></div><div class="point"></div><div class="point"></div>
+        </div>
+        <div class="mesure"><span class="etiquette">Mesure · 4/4</span><strong id="mesure" class="chiffres">–</strong></div>
       </section>
 
-      <section class="carte jauges">
+      <div class="ecoute">
+        <section class="carte">
+          <span class="etiquette">Note (écrite pour l'alto)</span>
+          <div class="grand"><span id="note" class="muet">–</span><span id="octave"></span></div>
+          <div id="historique" class="historique"></div>
+        </section>
+        <section class="carte">
+          <span class="etiquette">Tonalité (pour l'alto)</span>
+          <div class="grand"><span id="tonalite" class="muet">–</span><span id="couleur"></span></div>
+          <div id="aide-tonalite" class="aide">Joue quelques phrases…</div>
+        </section>
+      </div>
+
+      <section class="carte jauges" aria-label="Ce que l'app entend">
         <div class="jauge"><span class="etiquette">Micro</span><div class="barre"><div id="jauge-micro"></div></div><span></span></div>
         <div class="jauge"><span class="etiquette">Intensité</span><div class="barre"><div id="jauge-intensite"></div></div><span></span></div>
-        <div class="jauge"><span class="etiquette">Notes/mesure</span><div class="barre"><div id="jauge-densite"></div></div><span id="densite" class="valeur">0</span></div>
+        <div class="jauge"><span class="etiquette">Notes / mesure</span><div class="barre"><div id="jauge-densite"></div></div><span id="densite" class="valeur chiffres">0</span></div>
       </section>
 
-      <section class="carte reglages">
-        <div class="tempo">
-          <span class="etiquette">Tempo</span>
-          <div id="bpm">120 <small>bpm</small></div>
-          <input id="tempo" type="range" min="80" max="160" value="120" />
+      <section class="carte">
+        <span class="etiquette">Tempo</span>
+        <div class="tempo-ligne">
+          <button id="moins" class="rond" aria-label="Ralentir">−</button>
+          <div class="bpm"><span id="bpm" class="chiffres">120</span><small>BPM</small></div>
+          <button id="plus" class="rond" aria-label="Accélérer">+</button>
+          <button id="tap" class="tap">Tap</button>
         </div>
-        <div>
-          <div class="etiquette" style="margin-bottom: 8px">Intensité batterie</div>
-          <div class="intensite">
-            <button data-niveau="1">1</button>
-            <button data-niveau="2" class="actif">2</button>
-            <button data-niveau="3">3</button>
-          </div>
+        <input id="tempo" type="range" min="60" max="240" value="120" aria-label="Tempo" />
+        <label class="accel">
+          <input id="accel" type="checkbox" /> Accélérer de
+          <select id="accel-pas"><option>1</option><option selected>2</option><option>5</option><option>10</option></select>
+          BPM toutes les
+          <select id="accel-mesures"><option>1</option><option>2</option><option selected>4</option><option>8</option></select>
+          mesures
+        </label>
+      </section>
+
+      <section class="carte batterie">
+        <span class="etiquette">Batterie</span>
+        <div class="segments" role="group" aria-label="Intensité de la batterie">
+          <button data-niveau="1">Léger</button><button data-niveau="2" class="actif">Moyen</button><button data-niveau="3">Fort</button>
         </div>
+        <span class="etiquette">Volume</span>
+        <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume de la batterie" />
       </section>
 
       <button id="marche">Démarrer</button>
+      <div class="raccourcis"><kbd>Espace</kbd> démarrer / arrêter · <kbd>↑</kbd> <kbd>↓</kbd> tempo</div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

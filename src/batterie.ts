@@ -53,7 +53,7 @@ export class Batterie {
   jouerTemps(numeroTemps: number, heure: number, duree: number) {
     const bpm = 60 / duree;
     // Croche swing : proche du triolet (0,67) à 80 bpm, plus droite (0,59) à 160 bpm.
-    const swing = 0.67 - ((bpm - 80) / 80) * 0.08;
+    const swing = Math.min(0.68, Math.max(0.56, 0.67 - ((bpm - 80) / 80) * 0.08));
     const croche = heure + swing * duree;
     const tempsDansMesure = numeroTemps % 4;
     const deuxOuQuatre = tempsDansMesure === 1 || tempsDansMesure === 3;

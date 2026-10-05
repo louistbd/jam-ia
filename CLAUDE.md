@@ -30,7 +30,8 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
 
 ## Leçons apprises
 (À compléter : chaque problème audio résolu est noté ici, avec sa solution.)
-- Batterie qui « se coupe » dès qu'on parle ou joue dans le micro, jusqu'au
-  rechargement de la page : ce n'est pas l'app, c'est Windows qui baisse les
-  autres sons (on l'entend encore, très faible, volume à fond). Solution :
-  `mmsys.cpl` → onglet Communications → « Ne rien faire ».
+- Sur Chrome, la batterie devient presque inaudible dès que le micro capte une
+  voix, jusqu'au rechargement de la page (l'app continue pourtant de la jouer).
+  Ni le réglage Windows « Communications → Ne rien faire », ni la fermeture de
+  Discord/Teams, ni des contextes audio séparés n'ont suffi. Sur Firefox, tout
+  marche : utiliser Firefox. Cause exacte sur Chrome non trouvée.

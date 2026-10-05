@@ -22,7 +22,7 @@ export class Horloge {
 
   constructor(
     private ctx: AudioContext,
-    private bpm: number,
+    public bpm: number, // modifiable en jeu : pris en compte au temps suivant
     private surTemps: SurTemps,
   ) {}
 
@@ -40,9 +40,9 @@ export class Horloge {
   }
 
   private programmer() {
-    const duree = 60 / this.bpm;
     const maintenant = this.ctx.currentTime;
     while (this.heureProchainTemps < maintenant + ANTICIPATION) {
+      const duree = 60 / this.bpm;
       // Un temps déjà passé (onglet gelé) est sauté plutôt que joué en retard.
       if (this.heureProchainTemps >= maintenant) {
         this.surTemps(this.numeroTemps, this.heureProchainTemps, duree);

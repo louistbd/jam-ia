@@ -2,6 +2,7 @@
 // le volume, la densité et l'intensité. Tout est en notes réelles (MIDI).
 
 import urlWorklet from './ecoute-worklet.ts?worker&url';
+import { Tonalite } from './tonalite';
 
 const SEUIL_SON = 0.0015; // en dessous, on considère que le sax ne joue pas
 const SEUIL_CLARTE = 0.7; // netteté minimale de la note (0 à 1)
@@ -22,6 +23,8 @@ export class Ecoute {
   densite = 0; // notes par mesure
   intensite = 0; // 0 à 1
   dureeMesure = 2;
+  tonalite = new Tonalite();
+  dernieresNotes: number[] = []; // les 8 dernières notes attaquées
 
   private historique: { heure: number; rms: number }[] = [];
   private attaques: number[] = [];
@@ -84,10 +87,12 @@ export class Ecoute {
       if (midi === null) this.heureFin = heure;
       else if (midi !== this.derniereNote || heure - this.heureFin > REPRISE_RAPIDE) {
         this.attaques.push(heure);
+        this.dernieresNotes = [...this.dernieresNotes, midi].slice(-8);
       }
       if (midi !== null) this.derniereNote = midi;
       this.note = midi;
     }
+    this.tonalite.ajouter(this.note, heure, this.dureeMesure);
 
     // Calibrage : le volume moyen des premières notes devient le milieu de l'échelle.
     if (sonne && this.nbCalibrage < ANALYSES_CALIBRAGE) {
