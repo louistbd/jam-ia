@@ -4,6 +4,9 @@
 
 export type Intensite = 1 | 2 | 3;
 
+// Place de la croche « et » dans le temps : proche du triolet (0,67) à 80 bpm, plus droite (0,59) à 160 bpm.
+export const ratioSwing = (bpm: number) => Math.min(0.68, Math.max(0.56, 0.67 - ((bpm - 80) / 80) * 0.08));
+
 // Par instrument : couches de nuance (de piano à forte), chacune avec plusieurs prises.
 const ECHANTILLONS = {
   ride: [
@@ -39,22 +42,22 @@ function chargerSons(ctx: AudioContext): Promise<Sons> {
 
 export class Batterie {
   intensite: Intensite = 2;
+  private ctx: AudioContext;
+  private sortie: AudioNode;
+  private sons: Sons;
 
-  private constructor(
-    private ctx: AudioContext,
-    private sortie: AudioNode,
-    private sons: Sons,
-  ) {}
+  private constructor(ctx: AudioContext, sortie: AudioNode, sons: Sons) {
+    this.ctx = ctx;
+    this.sortie = sortie;
+    this.sons = sons;
+  }
 
   static async creer(ctx: AudioContext, sortie: AudioNode) {
     return new Batterie(ctx, sortie, await chargerSons(ctx));
   }
 
   jouerTemps(numeroTemps: number, heure: number, duree: number) {
-    const bpm = 60 / duree;
-    // Croche swing : proche du triolet (0,67) à 80 bpm, plus droite (0,59) à 160 bpm.
-    const swing = Math.min(0.68, Math.max(0.56, 0.67 - ((bpm - 80) / 80) * 0.08));
-    const croche = heure + swing * duree;
+    const croche = heure + ratioSwing(60 / duree) * duree;
     const tempsDansMesure = numeroTemps % 4;
     const deuxOuQuatre = tempsDansMesure === 1 || tempsDansMesure === 3;
     const niveau = [0, 0.6, 0.8, 1][this.intensite];

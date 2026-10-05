@@ -16,7 +16,8 @@ export type Accord = { fondamentale: number; type: TypeAccord };
 export type Mesure = { numero: number; debut: number; poids: number[]; accord: Accord | null };
 
 // notes : demi-tons depuis la tonique ; ionien : où se trouve la tonique du majeur qui donne l'armure ;
-// priorite : départage les gammes qui expliquent aussi bien les notes jouées.
+// priorite : départage les gammes qui expliquent aussi bien les notes jouées ; les modes rares
+// (lydien, phrygien, locrien) demandent une tonique bien marquée.
 export const GAMMES: Record<TypeGamme, { notes: number[]; ionien: number; priorite: number }> = {
   majeur: { notes: [0, 2, 4, 5, 7, 9, 11], ionien: 0, priorite: 0.05 },
   mineur: { notes: [0, 2, 3, 5, 7, 8, 10], ionien: 9, priorite: 0.04 },
@@ -25,9 +26,9 @@ export const GAMMES: Record<TypeGamme, { notes: number[]; ionien: number; priori
   blues: { notes: [0, 3, 4, 5, 6, 7, 10], ionien: 0, priorite: 0.02 },
   'mineur harmonique': { notes: [0, 2, 3, 5, 7, 8, 11], ionien: 9, priorite: 0.02 },
   'mineur mélodique': { notes: [0, 2, 3, 5, 7, 9, 11], ionien: 9, priorite: 0.01 },
-  lydien: { notes: [0, 2, 4, 6, 7, 9, 11], ionien: 5, priorite: 0.01 },
-  phrygien: { notes: [0, 1, 3, 5, 7, 8, 10], ionien: 4, priorite: 0.01 },
-  locrien: { notes: [0, 1, 3, 5, 6, 8, 10], ionien: 11, priorite: 0 },
+  lydien: { notes: [0, 2, 4, 6, 7, 9, 11], ionien: 5, priorite: -0.03 },
+  phrygien: { notes: [0, 1, 3, 5, 7, 8, 10], ionien: 4, priorite: -0.03 },
+  locrien: { notes: [0, 1, 3, 5, 6, 8, 10], ionien: 11, priorite: -0.06 },
 };
 
 // Accords de quatre sons du jazz. tensions : notes ajoutées admises sans pénalité.
@@ -51,8 +52,30 @@ const ANTICIPATION = 0.08; // s : une note attaquée juste avant le temps 1 comp
 const PREUVE_ACCORD = 0.15; // s de notes dans la mesure pour proposer un nouvel accord
 const MESURES_GARDEES = 8;
 
+const MARGE_CHANGEMENT = 0.1; // avance qu'un accord doit avoir sur la tonique pour la quitter
+
 const zeros = () => new Array<number>(12).fill(0);
 const somme = (t: number[]) => t.reduce((a, b) => a + b, 0);
+const TOUS_LES_ACCORDS: Accord[] = Array.from({ length: 12 }, (_, fondamentale) =>
+  (Object.keys(ACCORDS) as TypeAccord[]).map((type) => ({ fondamentale, type })),
+).flat();
+
+export const memeAccord = (a: Accord | null, b: Accord | null) =>
+  a !== null && b !== null && a.fondamentale === b.fondamentale && a.type === b.type;
+
+export const notesDeLaGamme = (g: Gamme) => GAMMES[g.type].notes.map((n) => (g.tonique + n) % 12);
+
+// Accords de quatre sons de la gamme, en empilant ses tierces ; le blues prend ses trois accords de septième.
+// Le premier est l'accord de tonique.
+export function accordsDeLaGamme(g: Gamme): Accord[] {
+  if (g.type === 'blues') return [0, 5, 7].map((d) => ({ fondamentale: (g.tonique + d) % 12, type: '7' as const }));
+  const s = GAMMES[g.type].notes;
+  return s.flatMap((degre, i) => {
+    const intervalles = [0, 2, 4, 6].map((k) => (s[(i + k) % 7] - degre + 12) % 12);
+    const type = (Object.keys(ACCORDS) as TypeAccord[]).find((t) => ACCORDS[t].notes.every((n, j) => n === intervalles[j]));
+    return type ? [{ fondamentale: (g.tonique + degre) % 12, type }] : [];
+  });
+}
 
 export class Harmonie {
   gamme: Gamme | null = null; // gamme validée
@@ -99,7 +122,7 @@ export class Harmonie {
     const courante = this.mesures.at(-1);
     if (courante) {
       courante.poids[pc] += dt;
-      courante.accord = this.accordDe(courante.poids, this.mesures.at(-2)?.accord ?? null);
+      courante.accord = this.accordDe(courante.poids, this.mesures.at(-2)?.accord ?? null, TOUS_LES_ACCORDS);
     }
 
     if (somme(this.poids) < PREUVE_MIN) return;
@@ -133,26 +156,52 @@ export class Harmonie {
     return meilleure;
   }
 
-  private accordDe(poids: number[], precedent: Accord | null): Accord | null {
+  // Cerveau : l'accord que le groupe jouera à la mesure suivante, choisi parmi les accords de la gamme
+  // d'après les notes de la mesure en cours (et un peu de la précédente, pour un jeu très aéré).
+  // Sans indice clair : la tonique.
+  accordSuivant(actuel: Accord | null): Accord | null {
+    if (!this.gamme) return null;
+    const [avant, courante] = [this.mesures.at(-2), this.mesures.at(-1)];
+    const poids = zeros().map((_, i) => (courante?.poids[i] ?? 0) + 0.25 * (avant?.poids[i] ?? 0));
+    const candidats = accordsDeLaGamme(this.gamme);
+    const tonique = candidats[0];
+    const total = somme(poids);
+    if (total < PREUVE_ACCORD) return tonique;
+    // Ici la préférence pour la tonique passe par la marge : pas de bonus en plus.
+    let meilleur = tonique;
+    for (const a of candidats) if (this.score(poids, total, a, actuel, false) > this.score(poids, total, meilleur, actuel, false)) meilleur = a;
+    const avance = this.score(poids, total, meilleur, actuel, false) - this.score(poids, total, tonique, actuel, false);
+    return avance < MARGE_CHANGEMENT ? tonique : meilleur;
+  }
+
+  private accordDe(poids: number[], precedent: Accord | null, candidats: Accord[]): Accord | null {
     const total = somme(poids);
     if (total < PREUVE_ACCORD) return precedent;
-    const gamme = this.gamme && GAMMES[this.gamme.type].notes.map((n) => (this.gamme!.tonique + n) % 12);
     let meilleur: Accord | null = null;
     let max = -Infinity;
-    for (let fondamentale = 0; fondamentale < 12; fondamentale++) {
-      for (const [type, a] of Object.entries(ACCORDS) as [TypeAccord, (typeof ACCORDS)[TypeAccord]][]) {
-        const notes = a.notes.map((n) => (fondamentale + n) % 12);
-        const dedans = somme(notes.map((n) => poids[n]));
-        const tensions = somme(a.tensions.map((n) => poids[(fondamentale + n) % 12]));
-        const dehors = total - dedans - tensions;
-        let score = (dedans + 0.3 * poids[fondamentale] - 0.8 * dehors) / total + a.priorite;
-        if (gamme && notes.every((n) => gamme.includes(n))) score += 0.15; // accord de la gamme
-        if (this.gamme && fondamentale === this.gamme.tonique) score += 0.1; // par défaut : la tonique
-        if (precedent && precedent.fondamentale === fondamentale && precedent.type === type) score += 0.05;
-        if (score > max) [max, meilleur] = [score, { fondamentale, type }];
-      }
+    for (const a of candidats) {
+      const score = this.score(poids, total, a, precedent);
+      if (score > max) [max, meilleur] = [score, a];
     }
     return meilleur;
+  }
+
+  // Un accord explique les notes jouées : ses notes comptent (tierce et septième, qui le caractérisent,
+  // un peu plus), ses tensions pèsent un peu, les autres notes pénalisent.
+  // Bonus : accord de la gamme, accord de tonique, même accord qu'avant.
+  private score(poids: number[], total: number, a: Accord, precedent: Accord | null, bonusTonique = true) {
+    const def = ACCORDS[a.type];
+    const notes = def.notes.map((n) => (a.fondamentale + n) % 12);
+    const dedans = somme(notes.map((n) => poids[n]));
+    const tensions = somme(def.tensions.map((n) => poids[(a.fondamentale + n) % 12]));
+    const caracteristiques = somme(def.notes.filter((n) => ![0, 6, 7].includes(n)).map((n) => poids[(a.fondamentale + n) % 12]));
+    const brut = dedans + 0.3 * poids[a.fondamentale] + 0.3 * caracteristiques - 0.2 * tensions - 0.8 * (total - dedans - tensions);
+    let score = brut / total + def.priorite;
+    const gamme = this.gamme && notesDeLaGamme(this.gamme);
+    if (gamme && notes.every((n) => gamme.includes(n))) score += 0.15;
+    if (bonusTonique && this.gamme && a.fondamentale === this.gamme.tonique) score += 0.1;
+    if (memeAccord(precedent, a)) score += 0.05;
+    return score;
   }
 }
 

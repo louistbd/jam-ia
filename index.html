@@ -26,7 +26,10 @@
       .pastille.actif::before { background: var(--vert); box-shadow: 0 0 8px var(--vert); }
 
       /* Pulsation : un point par temps, le 1 plus marqué */
-      .pulsation { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .pulsation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+      .musiciens { display: flex; flex-wrap: wrap; gap: 6px; }
+      .musicien { font-size: 0.8rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--bord); background: var(--carte-2); color: var(--eteint); transition: color 0.2s, border-color 0.2s; }
+      .musicien.actif { color: var(--texte); border-color: var(--vert); }
       .points { display: flex; gap: 14px; }
       .point { width: 34px; height: 34px; border-radius: 50%; background: var(--carte-2); border: 2px solid var(--bord); transition: background 0.06s, transform 0.06s; }
       .point.actif { background: var(--texte); border-color: var(--texte); transform: scale(1.08); }
@@ -54,7 +57,9 @@
       .case { background: var(--carte-2); border: 1px solid var(--bord); border-radius: 10px; padding: 8px 10px; min-height: 64px; }
       .case small { color: var(--doux); font-size: 0.75rem; }
       .case div { font-size: 1.35rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .case em { display: block; font-style: normal; color: var(--doux); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .case.courante { border-color: var(--accent); }
+      .case.suivante { border-style: dashed; opacity: 0.65; }
 
       /* Jauges */
       .jauges { display: grid; gap: 12px; }
@@ -78,7 +83,8 @@
       select { background: var(--carte-2); color: var(--texte); border: 1px solid var(--bord); border-radius: 8px; padding: 4px 6px; font: inherit; }
 
       /* Batterie */
-      .batterie { display: grid; grid-template-columns: auto 1fr; gap: 14px 20px; align-items: center; }
+      .groupe { display: grid; grid-template-columns: 110px auto 1fr; gap: 14px 18px; align-items: center; }
+      .groupe .aide { margin: 0; min-height: 0; }
       .segments { display: inline-flex; background: var(--carte-2); border-radius: 10px; padding: 4px; gap: 4px; }
       .segments button { border: 0; background: transparent; color: var(--doux); font-family: inherit; font-weight: 600; font-size: 0.95rem; padding: 8px 16px; border-radius: 7px; cursor: pointer; }
       .segments button.actif { background: var(--accent); color: #1a1205; }
@@ -92,7 +98,7 @@
       @media (max-width: 600px) {
         .ecoute { grid-template-columns: 1fr; }
         #note { font-size: 4.5rem; }
-        .batterie { grid-template-columns: 1fr; }
+        .groupe { grid-template-columns: 1fr; gap: 8px; }
         .jauge { grid-template-columns: 100px 1fr 28px; }
         .tempo-ligne { gap: 8px; }
         .rond, .tap { height: 44px; }
@@ -113,6 +119,9 @@
         <div class="points">
           <div class="point premier"></div><div class="point"></div><div class="point"></div><div class="point"></div>
         </div>
+        <div class="musiciens" aria-label="Qui joue">
+          <span id="joue-sax" class="musicien">Sax</span><span id="joue-batterie" class="musicien">Batterie</span><span id="joue-contrebasse" class="musicien">Contrebasse</span><span id="joue-piano" class="musicien">Piano</span>
+        </div>
         <div class="mesure"><span class="etiquette">Mesure · 4/4</span><strong id="mesure" class="chiffres">–</strong></div>
       </section>
 
@@ -132,7 +141,7 @@
       </div>
 
       <section class="carte">
-        <span class="etiquette">Grille · un accord par mesure</span>
+        <span class="etiquette">Grille · l'accord du groupe, et en dessous celui que tu as joué</span>
         <div id="grille" class="grille"></div>
       </section>
 
@@ -160,13 +169,18 @@
         </label>
       </section>
 
-      <section class="carte batterie">
+      <section class="carte groupe" aria-label="Le groupe">
         <span class="etiquette">Batterie</span>
         <div class="segments" role="group" aria-label="Intensité de la batterie">
-          <button data-niveau="1">Léger</button><button data-niveau="2" class="actif">Moyen</button><button data-niveau="3">Fort</button>
+          <button data-niveau="auto" class="actif">Auto</button><button data-niveau="1">Léger</button><button data-niveau="2">Moyen</button><button data-niveau="3">Fort</button>
         </div>
-        <span class="etiquette">Volume</span>
-        <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume de la batterie" />
+        <input id="volume-batterie" type="range" min="0" max="100" value="80" aria-label="Volume de la batterie" />
+        <span class="etiquette">Contrebasse</span>
+        <span class="aide">entre quand ta gamme est stable</span>
+        <input id="volume-contrebasse" type="range" min="0" max="100" value="80" aria-label="Volume de la contrebasse" />
+        <span class="etiquette">Piano</span>
+        <span class="aide">entre deux mesures après</span>
+        <input id="volume-piano" type="range" min="0" max="100" value="80" aria-label="Volume du piano" />
       </section>
 
       <button id="marche">Démarrer</button>

@@ -1,0 +1,105 @@
+// Agent pianiste : accompagne en retrait avec de petits accords sans fondamentale
+// (voicings A/B à quatre sons, enchaînés au plus près), sur des rythmes tirés d'une banque
+// de motifs classés du plus aéré au plus dense : plus le sax est intense, plus le piano est dense.
+import { ratioSwing } from './batterie.ts';
+import { Echantillonneur } from './echantillons.ts';
+import { ACCORDS, notesDeLaGamme, type Accord, type Gamme, type TypeAccord } from './harmonie.ts';
+
+const ENREGISTREES = [48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
+const BAS = 50; // Ré3
+const HAUT = 77; // Fa5 : le médium, sans couvrir le sax
+
+// Demi-tons au-dessus de la fondamentale (absente). Forme A : la tierce en bas ; forme B : la septième en bas.
+export const VOICINGS: Record<TypeAccord, number[][]> = {
+  maj7: [[4, 7, 11, 14], [11, 14, 16, 19]], // 3 5 7 9
+  '6': [[4, 7, 9, 14], [9, 14, 16, 19]], // 3 5 6 9
+  '7': [[4, 9, 10, 14], [10, 14, 16, 21]], // 3 13 ♭7 9
+  m7: [[3, 7, 10, 14], [10, 14, 15, 19]], // ♭3 5 ♭7 9
+  m6: [[3, 7, 9, 14], [9, 14, 15, 19]], // ♭3 5 6 9
+  'm(maj7)': [[3, 7, 11, 14], [11, 14, 15, 19]], // ♭3 5 7 9
+  'm7♭5': [[3, 6, 10, 12], [10, 12, 15, 18]], // ♭3 ♭5 ♭7 1
+  dim7: [[3, 6, 9, 12], [9, 12, 15, 18]],
+  '7sus4': [[5, 7, 10, 14], [10, 14, 17, 19]], // 4 5 ♭7 9
+};
+
+// Motifs d'une mesure : [temps (0 à 3, x.5 = croche « et » swinguée), durée en temps], du plus aéré au plus dense.
+// Un accord joué sur le « et » du 4 annonce déjà l'accord suivant.
+export const MOTIFS: [number, number][][] = [
+  [[1.5, 1.5]],
+  [[3.5, 1.5]],
+  [[0, 0.6], [1.5, 1]], // Charleston
+  [[1, 0.5], [2.5, 1.2]],
+  [[0.5, 0.5], [2, 1.2]],
+  [[1, 0.4], [3, 0.4], [3.5, 1]],
+  [[0, 0.4], [1.5, 0.5], [2.5, 0.4], [3.5, 1]],
+  [[0.5, 0.4], [1.5, 0.4], [2, 0.4], [3, 0.4], [3.5, 0.8]],
+];
+
+// Voicing de l'accord le plus proche du précédent (les voix bougent le moins possible).
+// Une tension absente de la gamme est baissée d'un demi-ton si cela la ramène dans la gamme (♭9, ♭13).
+export function voicing(accord: Accord, gamme: Gamme, precedent: number[] | null) {
+  const gammePcs = notesDeLaGamme(gamme);
+  const tons = ACCORDS[accord.type].notes;
+  const dans = (i: number) => gammePcs.includes((accord.fondamentale + i) % 12);
+  let meilleur: number[] = [];
+  let ecartMin = Infinity;
+  for (const forme of VOICINGS[accord.type]) {
+    const intervalles = forme.map((i) => (!tons.includes(i % 12) && !dans(i) && dans(i - 1) ? i - 1 : i));
+    for (let octave = 3; octave <= 6; octave++) {
+      const notes = intervalles.map((i) => octave * 12 + accord.fondamentale + i);
+      if (notes[0] < BAS || notes[3] > HAUT) continue;
+      const ecart = precedent
+        ? notes.reduce((s, n, k) => s + Math.abs(n - precedent[k]), 0)
+        : Math.abs(notes[0] + notes[3] - 2 * 62);
+      if (ecart < ecartMin) [ecartMin, meilleur] = [ecart, notes];
+    }
+  }
+  return meilleur;
+}
+
+// Motif de la mesure selon l'intensité (0 à 1), jamais deux fois le même de suite.
+export function choisirMotif(intensite: number, precedent: number, hasard = Math.random) {
+  const max = MOTIFS.length - 1;
+  let i = Math.round(Math.min(max, Math.max(0, intensite * max + (hasard() - 0.5) * 2.5)));
+  if (i === precedent) i = i === max ? i - 1 : i + 1;
+  return i;
+}
+
+export class Piano {
+  private motif = 0;
+  private precedent: number[] | null = null;
+  private anticipe = false; // la mesure précédente a déjà joué cet accord sur le « et » du 4
+  private ctx: BaseAudioContext;
+  private sons: Echantillonneur;
+  private sortie: AudioNode;
+
+  private constructor(ctx: BaseAudioContext, sons: Echantillonneur, sortie: AudioNode) {
+    this.ctx = ctx;
+    this.sons = sons;
+    this.sortie = sortie;
+  }
+
+  static async creer(ctx: BaseAudioContext, sortie: AudioNode) {
+    return new Piano(ctx, await Echantillonneur.creer(ctx, 'piano', ENREGISTREES), sortie);
+  }
+
+  jouerTemps(temps: number, heure: number, duree: number, accord: Accord, suivant: Accord | null, gamme: Gamme, intensite: number) {
+    if (temps === 0) this.motif = choisirMotif(intensite, this.motif);
+    for (const [t, d] of MOTIFS[this.motif]) {
+      if (Math.floor(t) !== temps || (t === 0 && this.anticipe)) continue;
+      const a = t >= 3.5 && suivant ? suivant : accord;
+      const debut = heure + (t % 1 ? ratioSwing(60 / duree) * duree : 0);
+      const notes = voicing(a, gamme, this.precedent);
+      this.precedent = notes;
+      // Plus l'intensité est faible, plus le toucher est doux et le son feutré.
+      const filtre = this.ctx.createBiquadFilter();
+      filtre.type = 'lowpass';
+      filtre.frequency.value = 1500 + 4500 * intensite;
+      filtre.connect(this.sortie);
+      const v = 0.12 + 0.13 * intensite;
+      // Les quatre notes à quelques millisecondes d'écart, comme sous de vrais doigts.
+      notes.forEach((n, k) => this.sons.jouer(n, debut + k * 0.004 + Math.random() * 0.006, d * duree, v * (0.85 + 0.3 * Math.random()), filtre));
+    }
+    if (temps === 3) this.anticipe = MOTIFS[this.motif].some(([t]) => t >= 3.5);
+  }
+}

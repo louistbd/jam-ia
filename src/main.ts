@@ -1,7 +1,8 @@
 import { Horloge } from './horloge';
-import { Batterie, type Intensite } from './batterie';
+import type { Intensite } from './batterie';
 import { Ecoute } from './ecoute';
-import { degreDansGamme, fonctionDansAccord } from './harmonie';
+import { Groupe } from './groupe';
+import { Harmonie, degreDansGamme, fonctionDansAccord } from './harmonie';
 import { ALTO, armure, nomAccord, nomGamme, nomNote, notesGamme, texteArmure } from './notation';
 
 const TEMPO_MIN = 60;
@@ -14,15 +15,17 @@ const tempo = $<HTMLInputElement>('tempo');
 const accel = $<HTMLInputElement>('accel');
 const accelPas = $<HTMLSelectElement>('accel-pas');
 const accelMesures = $<HTMLSelectElement>('accel-mesures');
-const volume = $<HTMLInputElement>('volume');
 const marche = $<HTMLButtonElement>('marche');
+const INSTRUMENTS = ['batterie', 'contrebasse', 'piano'] as const;
 
 let ctx: AudioContext | null = null;
 let ecoute: Ecoute | null = null;
-let session: { horloge: Horloge; batterie: Batterie; sortie: GainNode } | null = null;
+let session: { horloge: Horloge; groupe: Groupe; sortie: GainNode } | null = null;
+let groupe: Groupe | null = null; // reste affiché après l'arrêt
 let bpm = 120;
-let intensite: Intensite = 2;
+let intensite: Intensite | 'auto' = 'auto';
 let tempsProgrammes: { n: number; heure: number }[] = []; // pour allumer les points au bon moment
+let mesureEntendue = 0;
 
 function changerTempo(v: number) {
   bpm = Math.round(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, v)));
@@ -47,13 +50,18 @@ $('tap').onclick = () => {
 
 boutonsIntensite.forEach((bouton) => {
   bouton.onclick = () => {
-    intensite = Number(bouton.dataset.niveau) as Intensite;
+    const niveau = bouton.dataset.niveau!;
+    intensite = niveau === 'auto' ? 'auto' : (Number(niveau) as Intensite);
     boutonsIntensite.forEach((b) => b.classList.toggle('actif', b === bouton));
-    if (session) session.batterie.intensite = intensite;
+    if (session) session.groupe.intensiteBatterie = intensite;
   };
 });
 
-volume.oninput = () => session?.sortie.gain.setTargetAtTime(Number(volume.value) / 100, ctx!.currentTime, 0.02);
+const volume = (instrument: (typeof INSTRUMENTS)[number]) => Number($<HTMLInputElement>(`volume-${instrument}`).value) / 100;
+for (const instrument of INSTRUMENTS) {
+  $(`volume-${instrument}`).oninput = () =>
+    session?.groupe.reglerVolume(instrument, volume(instrument));
+}
 
 marche.onclick = async () => {
   if (session) {
@@ -81,25 +89,27 @@ marche.onclick = async () => {
       $('etat-micro').textContent = 'Micro actif';
       $('etat-micro').classList.add('actif');
     }
+    // Chaque session repart de zéro : la batterie seule, puis le groupe entre quand ta gamme est claire.
+    ecoute.harmonie = new Harmonie();
     ecoute.dureeMesure = 240 / bpm;
-    ecoute.harmonie.oublierMesures();
-    const harmonie = ecoute.harmonie;
     const sortie = ctx.createGain();
-    sortie.gain.value = Number(volume.value) / 100;
-    sortie.connect(ctx.destination);
-    const batterie = await Batterie.creer(ctx, sortie);
-    batterie.intensite = intensite;
+    const limiteur = ctx.createDynamicsCompressor(); // évite la saturation quand tout le monde joue fort
+    limiteur.threshold.value = -6;
+    sortie.connect(limiteur).connect(ctx.destination);
+    const nouveauGroupe = await Groupe.creer(ctx, sortie, ecoute);
+    nouveauGroupe.intensiteBatterie = intensite;
+    for (const instrument of INSTRUMENTS) nouveauGroupe.reglerVolume(instrument, volume(instrument));
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
-      batterie.jouerTemps(n, heure, duree);
+      nouveauGroupe.jouerTemps(n, heure, duree);
       tempsProgrammes.push({ n, heure });
-      if (n % 4 === 0) harmonie.nouvelleMesure(n / 4 + 1, heure);
       // Accélération progressive : on monte au début de chaque bloc de mesures.
       if (accel.checked && n > 0 && n % (4 * Number(accelMesures.value)) === 0) {
         changerTempo(bpm + Number(accelPas.value));
       }
     });
     horloge.demarrer();
-    session = { horloge, batterie, sortie };
+    session = { horloge, groupe: nouveauGroupe, sortie };
+    groupe = nouveauGroupe;
     marche.disabled = false;
   }
   marche.textContent = session ? 'Arrêter' : 'Démarrer';
@@ -126,41 +136,50 @@ function afficher() {
     while (tempsProgrammes.length && tempsProgrammes[0].heure <= entendu) {
       const { n } = tempsProgrammes.shift()!;
       points.forEach((p, i) => p.classList.toggle('actif', i === n % 4));
-      $('mesure').textContent = String(Math.floor(n / 4) + 1);
+      mesureEntendue = Math.floor(n / 4) + 1;
+      $('mesure').textContent = String(mesureEntendue);
     }
   }
+  const jouent = session && groupe ? groupe.jouent(mesureEntendue) : { contrebasse: false, piano: false };
+  $('joue-batterie').classList.toggle('actif', session !== null);
+  $('joue-contrebasse').classList.toggle('actif', jouent.contrebasse);
+  $('joue-piano').classList.toggle('actif', jouent.piano);
+  $('joue-sax').classList.toggle('actif', ecoute?.note != null);
 
   if (ecoute) {
     const e = ecoute;
     // Tout est calculé en son réel ; nomNote et consorts écrivent pour l'alto.
     const { gamme, mesures } = e.harmonie;
-    const accord = mesures.at(-1)?.accord ?? null;
+    const accordEntendu = groupe?.accords.get(mesureEntendue) ?? mesures.at(-1)?.accord ?? null;
     if (e.note !== null) {
       $('note').textContent = nomNote(e.note, gamme);
       $('octave').textContent = String(Math.floor((e.note + ALTO) / 12) - 1);
       const roles = [
         gamme && `<strong>${degreDansGamme(e.note, gamme)}</strong> de la gamme`,
-        accord && `<strong>${fonctionDansAccord(e.note, accord)}</strong> de ${nomAccord(accord, gamme)}`,
+        accordEntendu && `<strong>${fonctionDansAccord(e.note, accordEntendu)}</strong> de ${nomAccord(accordEntendu, gamme)}`,
       ];
       $('role-note').innerHTML = roles.filter(Boolean).join(' · ');
     }
     $('note').classList.toggle('muet', e.note === null);
     $('historique').innerHTML = e.dernieresNotes.map((n) => `<span>${nomNote(n, gamme)}</span>`).join('');
 
-    if (gamme) {
-      $('tonalite').textContent = nomGamme(gamme);
-      $('couleur').textContent = gamme.type;
-      $('tonalite').classList.remove('muet');
-      $('armure').innerHTML = `Armure : <strong>${texteArmure(armure(gamme))}</strong>`;
-      $('notes-gamme').innerHTML = notesGamme(gamme).map((n) => `<span>${n}</span>`).join('');
-    }
+    $('tonalite').textContent = gamme ? nomGamme(gamme) : '–';
+    $('couleur').textContent = gamme?.type ?? '';
+    $('tonalite').classList.toggle('muet', !gamme);
+    $('armure').innerHTML = gamme ? `Armure : <strong>${texteArmure(armure(gamme))}</strong>` : 'Joue quelques phrases…';
+    $('notes-gamme').innerHTML = gamme ? notesGamme(gamme).map((n) => `<span>${n}</span>`).join('') : '';
 
-    // Grille : les 8 dernières mesures, la mesure en cours encadrée.
+    // Grille : accord du groupe (en grand) et accord que tu as joué (en dessous),
+    // mesure en cours encadrée, mesure suivante en pointillé dès que le groupe l'a choisie.
+    const cases = mesures.slice(-7).map((m) => ({ numero: m.numero, toi: m.accord }));
+    const suivante = mesureEntendue + 1;
+    if (session && groupe?.accords.has(suivante) && !cases.some((c) => c.numero === suivante)) cases.push({ numero: suivante, toi: null });
     $('grille').innerHTML = Array.from({ length: 8 }, (_, i) => {
-      const m = mesures[i];
-      if (!m) return '<div class="case"><small>&nbsp;</small><div class="muet">–</div></div>';
-      const courante = i === mesures.length - 1 && session ? ' courante' : '';
-      return `<div class="case${courante}"><small>${m.numero}</small><div>${m.accord ? nomAccord(m.accord, gamme) : '–'}</div></div>`;
+      const c = cases[i];
+      if (!c) return '<div class="case"><small>&nbsp;</small><div class="muet">–</div></div>';
+      const duGroupe = groupe?.accords.get(c.numero);
+      const etat = !session ? '' : c.numero === mesureEntendue ? ' courante' : c.numero > mesureEntendue ? ' suivante' : '';
+      return `<div class="case${etat}"><small>${c.numero}</small><div>${duGroupe ? nomAccord(duGroupe, gamme) : '–'}</div><em>${c.toi ? `toi : ${nomAccord(c.toi, gamme)}` : '&nbsp;'}</em></div>`;
     }).join('');
 
     $('jauge-micro').style.width = `${100 * Math.max(0, (20 * Math.log10(e.niveau) + 60) / 60)}%`;

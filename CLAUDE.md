@@ -35,3 +35,8 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   Ni le réglage Windows « Communications → Ne rien faire », ni la fermeture de
   Discord/Teams, ni des contextes audio séparés n'ont suffi. Sur Firefox, tout
   marche : utiliser Firefox. Cause exacte sur Chrome non trouvée.
+- Équilibre du groupe : les échantillons de batterie sont enregistrés très bas
+  (ride : crête −11 dB) alors que contrebasse et piano sont normalisés ; sans
+  correction, la contrebasse sortait 30 dB au-dessus de la ride. Les gains
+  d'équilibre (groupe.ts, EQUILIBRE) ont été mesurés en rendant 8 mesures dans
+  un OfflineAudioContext : refaire cette mesure si on change un échantillon.
