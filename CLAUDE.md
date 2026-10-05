@@ -40,3 +40,7 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   correction, la contrebasse sortait 30 dB au-dessus de la ride. Les gains
   d'équilibre (groupe.ts, EQUILIBRE) ont été mesurés en rendant 8 mesures dans
   un OfflineAudioContext : refaire cette mesure si on change un échantillon.
+- Contrebasse et piano qui n'entraient jamais : le seuil de « preuve » de la
+  première gamme portait sur une mémoire qui s'efface ; avec les respirations
+  entre les phrases, il n'était jamais atteint. Compter le temps joué total
+  (harmonie.ts, tempsJoue). Tester toujours avec des pauses entre les phrases.
