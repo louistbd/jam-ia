@@ -30,3 +30,7 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
 
 ## Leçons apprises
 (À compléter : chaque problème audio résolu est noté ici, avec sa solution.)
+- Batterie qui « se coupe » dès qu'on parle ou joue dans le micro, jusqu'au
+  rechargement de la page : ce n'est pas l'app, c'est Windows qui baisse les
+  autres sons (on l'entend encore, très faible, volume à fond). Solution :
+  `mmsys.cpl` → onglet Communications → « Ne rien faire ».
