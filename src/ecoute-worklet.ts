@@ -30,7 +30,8 @@ class Ecoute extends AudioWorkletProcessor {
     this.depuisDernier += n;
     if (this.depuisDernier >= SAUT) {
       this.depuisDernier = 0;
-      this.port.postMessage({ heure: currentTime, rms: this.rms(), frequence: this.hauteur() });
+      const [frequence, clarte] = this.hauteur();
+      this.port.postMessage({ heure: currentTime, rms: this.rms(), frequence, clarte });
     }
     return true;
   }
@@ -41,8 +42,8 @@ class Ecoute extends AudioWorkletProcessor {
     return Math.sqrt(somme / SAUT);
   }
 
-  // Renvoie la fréquence en Hz, ou 0 s'il n'y a pas de note claire.
-  private hauteur() {
+  // Renvoie [fréquence en Hz, clarté de 0 à 1], ou [0, 0] s'il n'y a pas de note.
+  private hauteur(): [number, number] {
     const x = this.tampon;
     const d = this.diff;
     const largeur = x.length - this.tauMax;
@@ -57,16 +58,21 @@ class Ecoute extends AudioWorkletProcessor {
       cumul += somme;
       d[tau] = cumul > 0 ? (somme * tau) / cumul : 1;
     }
+    // Premier creux sous le seuil ; sinon, le creux le plus profond s'il est net (sons faibles).
+    let meilleur = -1;
     for (let tau = this.tauMin; tau < this.tauMax; tau++) {
       if (d[tau] < SEUIL_YIN) {
         while (tau + 1 < this.tauMax && d[tau + 1] < d[tau]) tau++;
-        // Affinage entre deux échantillons (interpolation parabolique).
-        const a = d[tau - 1], b = d[tau], c = d[tau + 1];
-        const courbure = a - 2 * b + c;
-        return sampleRate / (tau + (courbure > 0 ? (a - c) / (2 * courbure) : 0));
+        meilleur = tau;
+        break;
       }
+      if (meilleur < 0 || d[tau] < d[meilleur]) meilleur = tau;
     }
-    return 0;
+    if (meilleur < 0 || d[meilleur] > 0.35) return [0, 0];
+    // Affinage entre deux échantillons (interpolation parabolique).
+    const a = d[meilleur - 1], b = d[meilleur], c = d[meilleur + 1];
+    const courbure = a - 2 * b + c;
+    return [sampleRate / (meilleur + (courbure > 0 ? (a - c) / (2 * courbure) : 0)), 1 - b];
   }
 }
 

@@ -3,12 +3,17 @@
 
 import urlWorklet from './ecoute-worklet.ts?worker&url';
 
-const SEUIL_SON = 0.005; // en dessous, on considère que le sax ne joue pas
-const ANALYSES_POUR_VALIDER = 3; // ~15 ms : ignore les bruits d'attaque
+const SEUIL_SON = 0.0015; // en dessous, on considère que le sax ne joue pas
+const SEUIL_CLARTE = 0.7; // netteté minimale de la note (0 à 1)
+const ANALYSES_POUR_VALIDER = 6; // ~30 ms : ignore les bruits d'attaque
+const ANALYSES_POUR_OCTAVE = 25; // ~130 ms : un saut d'octave sans silence est suspect
+const ANALYSES_POUR_LACHER = 8; // ~40 ms de silence avant de lâcher la note
+const MARGE_DEMI_TON = 0.65; // on ne change de note qu'au-delà (évite le vibrato à cheval)
+const REPRISE_RAPIDE = 0.1; // s : même note qui revient aussitôt = pas une nouvelle attaque
 const ANALYSES_CALIBRAGE = 600; // ~3 s de jeu pour régler le volume de référence
 const NOTES_PAR_MESURE_MAX = 8; // huit croches = densité maximale
 
-type Analyse = { heure: number; rms: number; frequence: number };
+type Analyse = { heure: number; rms: number; frequence: number; clarte: number };
 
 export class Ecoute {
   note: number | null = null;
@@ -22,6 +27,9 @@ export class Ecoute {
   private attaques: number[] = [];
   private candidate: number | null = null;
   private compte = 0;
+  private frequences: number[] = []; // dernières mesures, pour un filtre médian
+  private derniereNote: number | null = null;
+  private heureFin = -1; // quand la dernière note a été lâchée
   private sommeCalibrage = 0;
   private nbCalibrage = 0;
 
@@ -44,19 +52,40 @@ export class Ecoute {
     noeud.port.onmessage = (e) => this.recevoir(e.data);
   }
 
-  private recevoir({ heure, rms, frequence }: Analyse) {
+  private recevoir({ heure, rms, frequence, clarte }: Analyse) {
     this.niveau = rms;
-    const sonne = rms > SEUIL_SON && frequence > 0;
-    const midi = sonne ? Math.round(69 + 12 * Math.log2(frequence / 440)) : null;
+    const sonne = rms > SEUIL_SON && frequence > 0 && clarte > SEUIL_CLARTE;
 
-    // Une note (ou un silence) n'est validée qu'après quelques analyses identiques.
+    // Filtre médian sur 5 mesures : une mesure folle isolée ne compte pas.
+    this.frequences.push(sonne ? frequence : 0);
+    if (this.frequences.length > 5) this.frequences.shift();
+    const mediane = [...this.frequences].sort((a, b) => a - b)[this.frequences.length >> 1];
+
+    // Hauteur précise ; on ne change de note que si l'on s'éloigne assez de la note en cours.
+    let midi: number | null = null;
+    if (mediane > 0) {
+      const precise = 69 + 12 * Math.log2(mediane / 440);
+      midi =
+        this.note !== null && Math.abs(precise - this.note) < MARGE_DEMI_TON
+          ? this.note
+          : Math.round(precise);
+    }
+
+    // Une note (ou un silence) n'est validée qu'après plusieurs analyses d'accord.
     if (midi === this.candidate) this.compte++;
     else {
       this.candidate = midi;
       this.compte = 1;
     }
-    if (this.compte === ANALYSES_POUR_VALIDER && midi !== this.note) {
-      if (midi !== null) this.attaques.push(heure);
+    const saut = this.note !== null && midi !== null && Math.abs(midi - this.note) % 12 === 0;
+    const requis =
+      midi === null ? ANALYSES_POUR_LACHER : saut ? ANALYSES_POUR_OCTAVE : ANALYSES_POUR_VALIDER;
+    if (this.compte === requis && midi !== this.note) {
+      if (midi === null) this.heureFin = heure;
+      else if (midi !== this.derniereNote || heure - this.heureFin > REPRISE_RAPIDE) {
+        this.attaques.push(heure);
+      }
+      if (midi !== null) this.derniereNote = midi;
       this.note = midi;
     }
 
