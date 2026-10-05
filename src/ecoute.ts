@@ -2,7 +2,7 @@
 // le volume, la densité et l'intensité. Tout est en notes réelles (MIDI).
 
 import urlWorklet from './ecoute-worklet.ts?worker&url';
-import { Tonalite } from './tonalite';
+import { Harmonie } from './harmonie';
 
 const SEUIL_SON = 0.0015; // en dessous, on considère que le sax ne joue pas
 const SEUIL_CLARTE = 0.7; // netteté minimale de la note (0 à 1)
@@ -23,7 +23,7 @@ export class Ecoute {
   densite = 0; // notes par mesure
   intensite = 0; // 0 à 1
   dureeMesure = 2;
-  tonalite = new Tonalite();
+  harmonie = new Harmonie();
   dernieresNotes: number[] = []; // les 8 dernières notes attaquées
 
   private historique: { heure: number; rms: number }[] = [];
@@ -36,22 +36,24 @@ export class Ecoute {
   private sommeCalibrage = 0;
   private nbCalibrage = 0;
 
-  // Contexte audio séparé de celui de la batterie : essai contre la batterie
-  // qui baisse chez Vincent dès que le micro capte une voix.
-  // ponytail: horloges distinctes ; à resynchroniser quand le groupe devra réagir au temps près.
-  static async creer() {
-    const ctx = new AudioContext();
-    await ctx.resume();
+  // Même contexte audio que la batterie : les notes et les mesures partagent la même horloge.
+  static async creer(ctx: AudioContext) {
     const flux = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     await ctx.audioWorklet.addModule(urlWorklet);
     const noeud = new AudioWorkletNode(ctx, 'ecoute', { numberOfOutputs: 0 });
     ctx.createMediaStreamSource(flux).connect(noeud);
-    return new Ecoute(noeud);
+    // Une note est datée à son analyse, soit après le aller-retour son → casque → micro → analyse.
+    // On recule d'autant pour la ranger dans la bonne mesure.
+    const latence = ctx.baseLatency + (ctx.outputLatency || 0) + 0.01;
+    return new Ecoute(noeud, latence);
   }
 
-  private constructor(private noeud: AudioWorkletNode) {
+  private constructor(
+    private noeud: AudioWorkletNode,
+    private latence: number,
+  ) {
     noeud.port.onmessage = (e) => this.recevoir(e.data);
   }
 
@@ -92,7 +94,7 @@ export class Ecoute {
       if (midi !== null) this.derniereNote = midi;
       this.note = midi;
     }
-    this.tonalite.ajouter(this.note, heure, this.dureeMesure);
+    this.harmonie.ajouter(this.note, heure - this.latence, this.dureeMesure);
 
     // Calibrage : le volume moyen des premières notes devient le milieu de l'échelle.
     if (sonne && this.nbCalibrage < ANALYSES_CALIBRAGE) {

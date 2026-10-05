@@ -1,11 +1,9 @@
 import { Horloge } from './horloge';
 import { Batterie, type Intensite } from './batterie';
 import { Ecoute } from './ecoute';
+import { degreDansGamme, fonctionDansAccord } from './harmonie';
+import { ALTO, armure, nomAccord, nomGamme, nomNote, notesGamme, texteArmure } from './notation';
 
-// Affichage seulement : tout est calculé en son réel, puis transposé pour l'alto.
-const NOTES = ['Do', 'Do♯', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'Si♭', 'Si'];
-const TONIQUES_BEMOLS = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
-const SIXTE_MAJEURE = 9; // l'alto lit une sixte majeure au-dessus du son réel
 const TEMPO_MIN = 60;
 const TEMPO_MAX = 240;
 
@@ -73,7 +71,7 @@ marche.onclick = async () => {
     await ctx.resume();
     if (!ecoute) {
       try {
-        ecoute = await Ecoute.creer();
+        ecoute = await Ecoute.creer(ctx);
       } catch {
         alert("Le micro n'est pas accessible. Autorise-le dans le navigateur puis réessaie.");
         marche.disabled = false;
@@ -84,6 +82,8 @@ marche.onclick = async () => {
       $('etat-micro').classList.add('actif');
     }
     ecoute.dureeMesure = 240 / bpm;
+    ecoute.harmonie.oublierMesures();
+    const harmonie = ecoute.harmonie;
     const sortie = ctx.createGain();
     sortie.gain.value = Number(volume.value) / 100;
     sortie.connect(ctx.destination);
@@ -92,6 +92,7 @@ marche.onclick = async () => {
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
       batterie.jouerTemps(n, heure, duree);
       tempsProgrammes.push({ n, heure });
+      if (n % 4 === 0) harmonie.nouvelleMesure(n / 4 + 1, heure);
       // Accélération progressive : on monte au début de chaque bloc de mesures.
       if (accel.checked && n > 0 && n % (4 * Number(accelMesures.value)) === 0) {
         changerTempo(bpm + Number(accelPas.value));
@@ -131,24 +132,36 @@ function afficher() {
 
   if (ecoute) {
     const e = ecoute;
+    // Tout est calculé en son réel ; nomNote et consorts écrivent pour l'alto.
+    const { gamme, mesures } = e.harmonie;
+    const accord = mesures.at(-1)?.accord ?? null;
     if (e.note !== null) {
-      const ecrite = e.note + SIXTE_MAJEURE;
-      $('note').textContent = NOTES[ecrite % 12];
-      $('octave').textContent = String(Math.floor(ecrite / 12) - 1);
+      $('note').textContent = nomNote(e.note, gamme);
+      $('octave').textContent = String(Math.floor((e.note + ALTO) / 12) - 1);
+      const roles = [
+        gamme && `<strong>${degreDansGamme(e.note, gamme)}</strong> de la gamme`,
+        accord && `<strong>${fonctionDansAccord(e.note, accord)}</strong> de ${nomAccord(accord, gamme)}`,
+      ];
+      $('role-note').innerHTML = roles.filter(Boolean).join(' · ');
     }
     $('note').classList.toggle('muet', e.note === null);
-    $('historique').innerHTML = e.dernieresNotes
-      .map((n) => `<span>${NOTES[(n + SIXTE_MAJEURE) % 12]}</span>`)
-      .join('');
+    $('historique').innerHTML = e.dernieresNotes.map((n) => `<span>${nomNote(n, gamme)}</span>`).join('');
 
-    const cle = e.tonalite.cle;
-    if (cle) {
-      const tonique = (cle.tonique + SIXTE_MAJEURE) % 12;
-      $('tonalite').textContent = (cle.couleur === 'mineur' ? NOTES : TONIQUES_BEMOLS)[tonique];
-      $('couleur').textContent = cle.couleur;
+    if (gamme) {
+      $('tonalite').textContent = nomGamme(gamme);
+      $('couleur').textContent = gamme.type;
       $('tonalite').classList.remove('muet');
-      $('aide-tonalite').textContent = '';
+      $('armure').innerHTML = `Armure : <strong>${texteArmure(armure(gamme))}</strong>`;
+      $('notes-gamme').innerHTML = notesGamme(gamme).map((n) => `<span>${n}</span>`).join('');
     }
+
+    // Grille : les 8 dernières mesures, la mesure en cours encadrée.
+    $('grille').innerHTML = Array.from({ length: 8 }, (_, i) => {
+      const m = mesures[i];
+      if (!m) return '<div class="case"><small>&nbsp;</small><div class="muet">–</div></div>';
+      const courante = i === mesures.length - 1 && session ? ' courante' : '';
+      return `<div class="case${courante}"><small>${m.numero}</small><div>${m.accord ? nomAccord(m.accord, gamme) : '–'}</div></div>`;
+    }).join('');
 
     $('jauge-micro').style.width = `${100 * Math.max(0, (20 * Math.log10(e.niveau) + 60) / 60)}%`;
     $('jauge-intensite').style.width = `${100 * e.intensite}%`;
