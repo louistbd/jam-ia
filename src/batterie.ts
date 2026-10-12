@@ -1,7 +1,9 @@
 // Agent batteur : swing à la ride, charleston au pied sur 2 et 4, trois niveaux d'intensité.
-// Il écoute le sax : petites notes de caisse claire dans ses silences plutôt que par-dessus,
-// réponse caisse claire + grosse caisse quand une phrase se termine, relance en triolets
-// à la fin des sections et cymbale crash sur le 1 qui suit.
+// Il écoute le sax : à chaque mesure, une figure de comping (caisse claire, grosse caisse) choisie
+// selon l'intensité, plus discrète quand le sax joue, plus active dans ses silences ; réponse
+// quand une phrase se termine, relance en triolets à la fin des sections et crash sur le 1 qui suit.
+// Comme un vrai batteur, il n'est jamais exactement sur la grille : quelques millisecondes et
+// un peu de nuance changent à chaque coup.
 // Sons : batterie jazz enregistrée « Virtuosity Drums » (Versilian Studios, licence CC0).
 
 export type Intensite = 1 | 2 | 3;
@@ -45,6 +47,32 @@ function chargerSons(ctx: BaseAudioContext): Promise<Sons> {
   return chargement;
 }
 
+// Figures de comping d'une mesure : [place en temps, instrument, nuance]. Une décimale ,33 est le milieu
+// du triolet, ,67 le « et » swingué. Classées de la plus discrète à la plus active.
+type Coup = [number, 'caisseClaire' | 'grosseCaisse', number];
+export const FIGURES: Coup[][] = [
+  [],
+  [[1.67, 'caisseClaire', 0.2]],
+  [[3.67, 'caisseClaire', 0.25]],
+  [[1.67, 'caisseClaire', 0.2], [3.67, 'caisseClaire', 0.25]],
+  [[2.67, 'grosseCaisse', 0.4]],
+  [[0.67, 'caisseClaire', 0.2], [2.67, 'caisseClaire', 0.3]],
+  [[1.67, 'caisseClaire', 0.3], [3.67, 'grosseCaisse', 0.45]],
+  [[1.33, 'caisseClaire', 0.2], [1.67, 'caisseClaire', 0.3], [3.67, 'caisseClaire', 0.35]],
+  [[0.67, 'grosseCaisse', 0.4], [1.67, 'caisseClaire', 0.35], [2.67, 'caisseClaire', 0.3], [3.67, 'grosseCaisse', 0.5]],
+  [[1.67, 'caisseClaire', 0.4], [2, 'grosseCaisse', 0.45], [3.33, 'caisseClaire', 0.3], [3.67, 'caisseClaire', 0.45]],
+];
+
+// Figure de la mesure : plus active quand c'est intense, plus discrète quand le sax joue ; jamais deux fois la même.
+export function choisirFigure(niveau: Intensite, saxActif: boolean, precedente: number, hasard = Math.random) {
+  const [min, max] = [[0, 0], [0, 3], [1, 6], [4, 9]][niveau];
+  const decalage = saxActif ? -2 : 1;
+  const borne = (i: number) => Math.max(0, Math.min(FIGURES.length - 1, i));
+  let i = borne(Math.round(min + hasard() * (max - min)) + decalage);
+  if (i === precedente && i > 0) i = i === FIGURES.length - 1 ? i - 1 : i + (hasard() < 0.5 ? -1 : 1);
+  return i;
+}
+
 export type JeuDeBatterie = {
   niveau: Intensite;
   decompte: boolean; // mesure de décompte avant la grille : « 1, 2, 3, 4 » en coups de cercle
@@ -58,6 +86,7 @@ export class Batterie {
   private sortie: AudioNode;
   private sons: Sons;
   private crashAuProchainTemps = false;
+  private figure = 0;
 
   private constructor(ctx: BaseAudioContext, sortie: AudioNode, sons: Sons) {
     this.ctx = ctx;
@@ -85,12 +114,12 @@ export class Batterie {
       this.crashAuProchainTemps = false;
     }
 
-    // Ride : « ding, ding-ga, ding, ding-ga », accent sur 2 et 4.
+    // Ride : « ding, ding-ga, ding, ding-ga », accent sur 2 et 4. De temps en temps, comme un vrai
+    // batteur : un « ga » oublié quand c'est calme, un « ga » en plus sur 1 ou 3 quand ça chauffe.
     this.jouer('ride', heure, niveau * (deuxOuQuatre ? 1 : 0.8));
-    if (deuxOuQuatre) {
-      this.jouer('ride', croche, niveau * 0.55);
-      this.jouer('charleston', heure, 0.5 + 0.15 * j.niveau);
-    }
+    const ga = deuxOuQuatre ? !(j.niveau === 1 && Math.random() < 0.1) : j.niveau === 3 && Math.random() < 0.15;
+    if (ga) this.jouer('ride', croche, niveau * 0.55);
+    if (deuxOuQuatre) this.jouer('charleston', heure, 0.5 + 0.15 * j.niveau);
 
     // Grosse caisse effleurée sur les quatre temps (intensité 2 et 3).
     if (j.niveau >= 2) this.jouer('grosseCaisse', heure, j.niveau === 2 ? 0.2 : 0.3);
@@ -109,20 +138,28 @@ export class Batterie {
       if (j.niveau === 3 && Math.random() < 0.4) this.crashAuProchainTemps = true;
       return;
     }
-    // Petites notes de caisse claire sur le contretemps : moins quand le sax joue, plus dans ses silences.
-    if (Math.random() < [0, 0.05, 0.15, 0.3][j.niveau] * (j.saxActif ? 0.6 : 1.6)) {
-      this.jouer('caisseClaire', croche, j.niveau === 3 ? 0.3 : 0.2);
+    // Comping : la figure choisie au début de la mesure, coup par coup.
+    if (temps === 0) this.figure = choisirFigure(j.niveau, j.saxActif, this.figure);
+    const ratio = ratioSwing(60 / duree);
+    for (const [place, instrument, v] of FIGURES[this.figure]) {
+      if (Math.floor(place) !== temps) continue;
+      const fraction = place % 1 > 0.5 ? ratio : place % 1 > 0.2 ? ratio / 2 : 0;
+      this.jouer(instrument, heure + fraction * duree, v + 0.05 * (j.niveau - 2));
     }
   }
 
   // v de 0 à 1 : choisit la couche de nuance, puis une prise au hasard (pour ne pas sonner « machine »).
+  // Chaque coup bouge de quelques millisecondes et d'un peu de nuance, comme sous de vraies baguettes.
   private jouer(instrument: Instrument, t: number, v: number) {
+    const humain = instrument === 'baguettes' ? 0 : 1;
+    const nuance = Math.max(0, Math.min(1, v * (1 + humain * 0.12 * (Math.random() - 0.5))));
     const couches = this.sons[instrument];
-    const prises = couches[Math.min(couches.length - 1, Math.floor(v * couches.length))];
+    const prises = couches[Math.min(couches.length - 1, Math.floor(nuance * couches.length))];
     const source = this.ctx.createBufferSource();
     source.buffer = prises[Math.floor(Math.random() * prises.length)];
     const gain = this.ctx.createGain();
-    gain.gain.value = 0.4 + 0.6 * v;
+    gain.gain.value = 0.4 + 0.6 * nuance;
+    t += humain * 0.006 * (Math.random() - 0.5);
     source.connect(gain).connect(this.sortie);
     source.start(t);
   }

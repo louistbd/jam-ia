@@ -5,11 +5,12 @@ import { Ecoute } from './ecoute';
 import { STYLES, genererGrille, type Grille, type StyleGrille } from './grilles';
 import { Groupe } from './groupe';
 import { Harmonie, degreDansGamme, fonctionDansAccord, placeDansAccord, type Accord, type Gamme } from './harmonie';
-import { ALTO, armure, nomAccord, nomGamme, nomNote, notesGamme, texteArmure } from './notation';
+import { INSTRUMENTS } from './instruments';
+import { armure, nomAccord, nomGamme, nomNote, notesGamme, reglerTransposition, texteArmure, transposition } from './notation';
 
 const TEMPO_MIN = 60;
 const TEMPO_MAX = 240;
-const TONALITES_ALTO = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const TONALITES_ECRITES = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const points = document.querySelectorAll<HTMLElement>('.point');
@@ -22,7 +23,7 @@ const accelMesures = $<HTMLSelectElement>('accel-mesures');
 const styleGrille = $<HTMLSelectElement>('style-grille');
 const tonaliteGrille = $<HTMLSelectElement>('tonalite-grille');
 const marche = $<HTMLButtonElement>('marche');
-const INSTRUMENTS = ['batterie', 'contrebasse', 'piano'] as const;
+const MUSICIENS = ['batterie', 'contrebasse', 'piano'] as const; // ceux du groupe, chacun avec son volume
 
 type Mode = 'jam' | 'grille';
 let mode: Mode = 'jam';
@@ -61,16 +62,37 @@ $('tap').onclick = () => {
   if (taps.length >= 2) changerTempo((60000 * (taps.length - 1)) / (t - taps[0]));
 };
 
+// ---------- Instrument ----------
+
+// Tout est calculé en son réel ; l'instrument change l'affichage (transposition) et la tessiture écoutée.
+const choixInstrument = $<HTMLSelectElement>('instrument');
+for (const [cle, { nom }] of Object.entries(INSTRUMENTS)) choixInstrument.add(new Option(nom, cle));
+function reglerInstrument() {
+  const instrument = INSTRUMENTS[choixInstrument.value];
+  reglerTransposition(instrument.transposition);
+  ecoute?.reglerInstrument(instrument);
+  $('titre-note').textContent = `Note écrite · ${instrument.nom}`;
+  try {
+    localStorage.setItem('instrument', choixInstrument.value);
+  } catch {}
+}
+try {
+  const memorise = localStorage.getItem('instrument');
+  if (memorise && INSTRUMENTS[memorise]) choixInstrument.value = memorise;
+} catch {}
+choixInstrument.onchange = reglerInstrument;
+reglerInstrument();
+
 // ---------- Mode et grille ----------
 
 for (const [valeur, libelle] of Object.entries(STYLES)) styleGrille.add(new Option(libelle, valeur));
-TONALITES_ALTO.forEach((nom, ecrit) => tonaliteGrille.add(new Option(nom, String(ecrit))));
+TONALITES_ECRITES.forEach((nom, ecrit) => tonaliteGrille.add(new Option(nom, String(ecrit))));
 
 function nouvelleGrille() {
   const styles = Object.keys(STYLES) as StyleGrille[];
   const style = styleGrille.value === 'hasard' ? styles[Math.floor(Math.random() * styles.length)] : (styleGrille.value as StyleGrille);
   const ecrit = tonaliteGrille.value === 'hasard' ? Math.floor(Math.random() * 12) : Number(tonaliteGrille.value);
-  grille = genererGrille(style, (ecrit - ALTO + 12) % 12);
+  grille = genererGrille(style, (ecrit - transposition + 120) % 12);
   // En cours de jeu, elle commence au tour suivant, sans couper la musique.
   if (session && conduite instanceof ConduiteGrille) {
     conduite.changer(grille, Math.floor(tempsProgramme / 4) + 1);
@@ -107,9 +129,9 @@ boutonsIntensite.forEach((bouton) => {
   };
 });
 
-const volume = (instrument: (typeof INSTRUMENTS)[number]) => Number($<HTMLInputElement>(`volume-${instrument}`).value) / 100;
-for (const instrument of INSTRUMENTS) {
-  $(`volume-${instrument}`).oninput = () => session?.groupe.reglerVolume(instrument, volume(instrument));
+const volume = (musicien: (typeof MUSICIENS)[number]) => Number($<HTMLInputElement>(`volume-${musicien}`).value) / 100;
+for (const musicien of MUSICIENS) {
+  $(`volume-${musicien}`).oninput = () => session?.groupe.reglerVolume(musicien, volume(musicien));
 }
 
 marche.onclick = async () => {
@@ -135,6 +157,7 @@ marche.onclick = async () => {
         marche.textContent = 'Démarrer';
         return;
       }
+      ecoute.reglerInstrument(INSTRUMENTS[choixInstrument.value]);
       $('etat-micro').textContent = 'Micro actif';
       $('etat-micro').classList.add('actif');
     }
@@ -150,7 +173,7 @@ marche.onclick = async () => {
     sortie.connect(limiteur).connect(ctx.destination);
     const groupe = await Groupe.creer(ctx, sortie, ecoute, conduite);
     groupe.intensiteBatterie = intensite;
-    for (const instrument of INSTRUMENTS) groupe.reglerVolume(instrument, volume(instrument));
+    for (const musicien of MUSICIENS) groupe.reglerVolume(musicien, volume(musicien));
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
       groupe.jouerTemps(n, heure, duree);
       tempsProgrammes.push({ n, heure });
@@ -263,7 +286,7 @@ function afficher() {
   const e = ecoute;
   const grilleVue = conduite instanceof ConduiteGrille ? (pos?.grille ?? conduite.grille) : grille;
   const gamme = mode === 'grille' ? (grilleVue?.gamme ?? null) : (e?.harmonie.gamme ?? null);
-  afficherGamme(gamme, mode === 'grille' ? 'Tonalité de la grille (pour l’alto)' : 'Ta gamme (pour l’alto)');
+  afficherGamme(gamme, mode === 'grille' ? 'Tonalité de la grille (écrite pour ton instrument)' : 'Ta gamme (écrite pour ton instrument)');
   afficherGrille(e);
 
   if (e) {
@@ -273,7 +296,7 @@ function afficher() {
     const accord = accordDuGroupe ?? (mode === 'jam' ? (e.harmonie.mesures.at(-1)?.accord ?? null) : null);
     if (e.note !== null) {
       $('note').textContent = nomNote(e.note, gamme);
-      $('octave').textContent = String(Math.floor((e.note + ALTO) / 12) - 1);
+      $('octave').textContent = String(Math.floor((e.note + transposition) / 12) - 1);
       const roles = [
         gamme && `<strong>${degreDansGamme(e.note, gamme)}</strong> de la gamme`,
         accord && `<strong>${fonctionDansAccord(e.note, accord)}</strong> de ${nomAccord(accord, gamme)}`,

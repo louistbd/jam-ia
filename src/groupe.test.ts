@@ -1,6 +1,7 @@
 // Vérification du groupe : `npm test`.
 // Accords de la gamme, cerveau du mode Jam, grilles du mode Grille, conduite, walking bass,
 // voicings et rythmes du piano.
+import { FIGURES, choisirFigure } from './batterie.ts';
 import { ConduiteGrille, ConduiteJam, troncon } from './conduite.ts';
 import { LigneDeBasse } from './contrebasse.ts';
 import { STYLES, genererGrille, type Grille, type StyleGrille } from './grilles.ts';
@@ -187,6 +188,21 @@ for (let i = 0; i < 200; i++) {
 }
 verifier(calmes >= 90 && intenses >= 90 && repetes === 0, `motifs : ${calmes} % aérés au calme, ${intenses} % denses à fond, ${repetes} répétition(s)`);
 verifier(densiteVoulue(0.6, true) < densiteVoulue(0.6, false), 'le piano se fait plus discret quand le sax joue');
+
+// 8. Batterie : figures de comping plus actives quand c'est intense, plus discrètes quand le sax joue.
+const coups = (niveau: 1 | 2 | 3, saxActif: boolean) => {
+  let f = 0, total = 0, repetees = 0;
+  for (let i = 0; i < 400; i++) {
+    const g = choisirFigure(niveau, saxActif, f, hasard);
+    if (g === f && g > 0) repetees++;
+    total += FIGURES[g].length;
+    f = g;
+  }
+  return { moyenne: total / 400, repetees };
+};
+const [calme, fort, fortSax] = [coups(1, false), coups(3, false), coups(3, true)];
+verifier(calme.moyenne < fortSax.moyenne && fortSax.moyenne < fort.moyenne && calme.repetees + fort.repetees === 0,
+  `batterie : ${calme.moyenne.toFixed(1)} coups/mesure au calme, ${fortSax.moyenne.toFixed(1)} à fond quand le sax joue, ${fort.moyenne.toFixed(1)} à fond dans ses silences`);
 
 if (erreurs) throw new Error(`${erreurs} vérification(s) en échec`);
 console.log('OK');

@@ -3,6 +3,7 @@
 
 import urlWorklet from './ecoute-worklet.ts?worker&url';
 import { Harmonie } from './harmonie';
+import type { Instrument } from './instruments';
 
 const SEUIL_SON = 0.0015; // en dessous, on considère que le sax ne joue pas
 const SEUIL_CLARTE = 0.7; // netteté minimale de la note (0 à 1)
@@ -56,6 +57,11 @@ export class Ecoute {
     private latence: number,
   ) {
     noeud.port.onmessage = (e) => this.recevoir(e.data);
+  }
+
+  // La détection se règle sur la tessiture de l'instrument.
+  reglerInstrument(instrument: Instrument) {
+    this.noeud.port.postMessage({ grave: instrument.grave, aigu: instrument.aigu });
   }
 
   private recevoir({ heure, rms, frequence, clarte }: Analyse) {

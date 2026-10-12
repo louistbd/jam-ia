@@ -1,17 +1,20 @@
-// Notation pour l'alto (affichage seulement) : transposition une sixte majeure au-dessus
-// du son réel, armure, et orthographe des notes selon la gamme (Si♭ en Fa majeur, La♯ en Si majeur).
+// Notation pour l'instrument choisi (affichage seulement) : transposition (le sax alto lit une sixte
+// majeure au-dessus du son réel), armure, et orthographe des notes selon la gamme (Si♭ en Fa majeur…).
 import { GAMMES, notesDeLaGamme, type Accord, type Gamme } from './harmonie';
 
-export const ALTO = 9; // demi-tons entre le son réel et la note écrite
+export let transposition = 9; // demi-tons entre le son réel et la note écrite pour l'instrument choisi
+export const reglerTransposition = (t: number) => {
+  transposition = t;
+};
 const DIESES = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 const BEMOLS = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Sol♭', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 const LETTRES = ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
 const NATURELS = [0, 2, 4, 5, 7, 9, 11];
 const ALTERATIONS: Record<number, string> = { [-2]: '𝄫', [-1]: '♭', 0: '', 1: '♯', 2: '𝄪' };
 
-const ecrit = (reel: number) => (reel + ALTO + 120) % 12;
+const ecrit = (reel: number) => (reel + transposition + 120) % 12;
 
-// Armure écrite pour l'alto : nombre de dièses (> 0) ou de bémols (< 0).
+// Armure écrite pour l'instrument : nombre de dièses (> 0) ou de bémols (< 0).
 export function armure(g: Gamme) {
   const quintes = (ecrit(g.tonique - GAMMES[g.type].ionien) * 7) % 12;
   return quintes <= 6 ? quintes : quintes - 12;
@@ -19,7 +22,7 @@ export function armure(g: Gamme) {
 
 export const texteArmure = (a: number) => (a === 0 ? 'sans altération' : a > 0 ? `${a} ♯` : `${-a} ♭`);
 
-// Nom d'une note réelle, écrite pour l'alto ; bémols si l'armure en contient.
+// Nom d'une note réelle, écrite pour l'instrument ; bémols si l'armure en contient.
 export const nomNote = (reel: number, gamme: Gamme | null) =>
   (gamme && armure(gamme) < 0 ? BEMOLS : DIESES)[ecrit(reel)];
 
@@ -34,7 +37,7 @@ export function nomAccord(a: Accord, gamme: Gamme | null) {
   return `${nom} ${a.type}`;
 }
 
-// Notes de la gamme écrites pour l'alto, chaque degré sur sa lettre (Fa♯ majeur : … Mi♯, pas Fa).
+// Notes de la gamme écrites pour l'instrument, chaque degré sur sa lettre (Fa♯ majeur : … Mi♯, pas Fa).
 export function notesGamme(g: Gamme) {
   // Lettre de chaque degré : la gamme blues a deux tierces (♭3 et 3) et deux quintes (♭5 et 5).
   const decalages = g.type === 'blues' ? [0, 2, 2, 3, 4, 4, 6] : [0, 1, 2, 3, 4, 5, 6];

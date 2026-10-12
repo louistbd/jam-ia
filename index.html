@@ -21,6 +21,7 @@
 
       header { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; align-items: center; }
       h1 { margin: 0; font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; }
+      h1 select { font-weight: 700; font-size: 1rem; }
       .pastille { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--doux); }
       .pastille::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--eteint); }
       .pastille.actif { color: var(--texte); }
@@ -136,7 +137,7 @@
   <body>
     <main>
       <header>
-        <h1>Jam IA · sax alto</h1>
+        <h1>Jam IA · <select id="instrument" aria-label="Ton instrument"></select></h1>
         <span id="etat-micro" class="pastille">Micro inactif · casque obligatoire</span>
       </header>
 
@@ -158,13 +159,13 @@
 
       <div class="ecoute">
         <section class="carte">
-          <span class="etiquette">Note (écrite pour l'alto)</span>
+          <span id="titre-note" class="etiquette">Note écrite · Sax alto</span>
           <div class="grand"><span id="note" class="muet">–</span><span id="octave"></span></div>
           <div id="role-note" class="aide"></div>
           <div id="historique" class="historique"></div>
         </section>
         <section class="carte">
-          <span id="titre-gamme" class="etiquette">Ta gamme (pour l'alto)</span>
+          <span id="titre-gamme" class="etiquette">Ta gamme (écrite pour ton instrument)</span>
           <div class="grand"><span id="tonalite" class="muet">–</span><span id="couleur"></span></div>
           <div id="armure" class="aide">Joue quelques phrases…</div>
           <div id="notes-gamme" class="historique"></div>
@@ -173,7 +174,7 @@
 
       <section id="reglages-grille" class="carte reglages-grille" hidden>
         <label><span class="etiquette">Style</span><select id="style-grille"><option value="hasard">Au hasard</option></select></label>
-        <label><span class="etiquette">Tonalité (pour l'alto)</span><select id="tonalite-grille"><option value="hasard">Au hasard</option></select></label>
+        <label><span class="etiquette">Tonalité (écrite pour ton instrument)</span><select id="tonalite-grille"><option value="hasard">Au hasard</option></select></label>
         <button id="nouvelle-grille" class="tap">Nouvelle grille</button>
         <div id="info-grille" class="aide"></div>
       </section>

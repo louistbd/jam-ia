@@ -110,7 +110,8 @@ export class Piano {
       const accord = j.accordAu(k);
       if (!accord) continue;
       if (enAvance) this.anticipe = j.n + 1;
-      const debut = j.heure + (surLeEt ? ratioSwing(60 / j.duree) * j.duree : 0);
+      // Un poil derrière le temps, comme un pianiste qui accompagne détendu.
+      const debut = j.heure + 0.012 + (surLeEt ? ratioSwing(60 / j.duree) * j.duree : 0);
       const notes = voicing(accord, j.gammeAu(k), this.precedent);
       this.precedent = notes;
       // Plus l'intensité est faible, plus le toucher est doux et le son feutré.

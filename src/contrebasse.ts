@@ -120,7 +120,9 @@ export class Contrebasse {
     const fantome = j.relance && !j.deuxTemps && j.troncon.reste === 1 && Math.random() < 0.3;
     // Notes liées : chacune sonne jusqu'à la suivante.
     const longueur = j.deuxTemps ? Math.min(2, j.troncon.reste) * j.duree : fantome ? croche : j.duree;
-    this.sons.jouer(note, j.heure, longueur * 0.95, v, this.sortie);
-    if (fantome) this.sons.jouer(note, j.heure + croche, (j.duree - croche) * 0.9, v * 0.45, this.sortie);
+    // Comme les bassistes de jazz, un poil devant le temps : ça pousse le groupe.
+    const heure = j.heure - 0.008 + 0.004 * (Math.random() - 0.5);
+    this.sons.jouer(note, heure, longueur * 0.95, v, this.sortie);
+    if (fantome) this.sons.jouer(note, heure + croche, (j.duree - croche) * 0.9, v * 0.45, this.sortie);
   }
 }
