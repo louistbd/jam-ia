@@ -1,12 +1,14 @@
 // Agent contrebassiste.
 // - Walking (une note par temps) : fondamentale au début de chaque accord, puis notes de l'accord ou
-//   de sa gamme par petits intervalles en gardant une direction, et sur le dernier temps une note
-//   d'approche qui mène à l'accord suivant.
+//   de sa gamme en gardant une direction, et sur le dernier temps une note d'approche qui mène à
+//   l'accord suivant. La taille des pas et le choix des approches suivent ce que jouent de vrais
+//   contrebassistes (modele.ts) : demi-ton dessus ou dessous, quinte, ton au-dessus…
 // - Two-feel (blanches sur 1 et 3) quand la musique est calme, comme le font les bassistes de jazz.
 // - Quand ça chauffe, une note fantôme sur le « et » du dernier temps relance la mesure suivante.
 import { ratioSwing } from './batterie.ts';
 import { Echantillonneur } from './echantillons.ts';
 import { ACCORDS, type Accord } from './harmonie.ts';
+import { approcheDeBasse, pasDeBasse } from './modele.ts';
 
 const GRAVE = 28; // Mi1, la corde à vide la plus grave
 const AIGU = 50; // Ré3 : au-delà, la basse marcherait sur le piano
@@ -53,35 +55,33 @@ export class LigneDeBasse {
     return note;
   }
 
-  // Une note proche (une quarte au plus), de l'accord de préférence sur les temps forts.
+  // Une note de l'accord ou de sa gamme, une quarte au plus : la taille du pas suit les vrais
+  // contrebassistes, les notes de l'accord sont préférées sur les temps forts, la direction est gardée.
   private pas(d: number, pos: number, accord: Accord, gamme: number[], hasard: () => number) {
     const accordPcs = ACCORDS[accord.type].notes.map((n) => (accord.fondamentale + n) % 12);
     const candidats: [number, number][] = [];
     for (let m = Math.max(GRAVE, d - 5); m <= Math.min(AIGU, d + 5); m++) {
       const dansAccord = accordPcs.includes(m % 12);
       if (m === d || (!dansAccord && !gamme.includes(m % 12))) continue;
-      let poids = 1;
-      if (dansAccord) poids += pos % 2 === 0 ? 3 : 1;
-      if (Math.sign(m - d) === this.direction) poids += 3;
-      if (Math.abs(m - d) <= 2) poids += 1;
+      let poids = Math.exp(pasDeBasse(m - d));
+      if (dansAccord) poids *= pos % 2 === 0 ? 2.5 : 1.5;
+      if (Math.sign(m - d) === this.direction) poids *= 1.6;
       candidats.push([m, poids]);
     }
     return tirer(candidats, hasard) ?? d;
   }
 
-  // Demi-ton (de préférence du côté d'où l'on vient), degré voisin ou quinte de l'accord suivant.
+  // Note d'approche : choisie comme le font les contrebassistes (demi-ton dessus ou dessous, quinte,
+  // ton au-dessus…), sans grand saut depuis la note d'avant.
   private approche(d: number, cible: Accord, gamme: number[], hasard: () => number) {
     const but = proche(cible.fondamentale, d);
     const candidats: [number, number][] = [];
-    const ajouter = (m: number, poids: number) => {
-      if (m >= GRAVE && m <= AIGU && m !== d && m !== but && Math.abs(m - d) <= 7) candidats.push([m, poids]);
-    };
-    const cote = d < but ? -1 : 1;
-    ajouter(but + cote, 5);
-    ajouter(but - cote, 2);
-    for (const pas of [-2, -1, 1, 2]) if (gamme.includes((but + pas + 12) % 12)) ajouter(but + pas, 2);
-    ajouter(but + 7, 1);
-    ajouter(but - 5, 1);
+    for (let m = Math.max(GRAVE, but - 7); m <= Math.min(AIGU, but + 7); m++) {
+      if (m === d || m === but || Math.abs(m - d) > 7) continue;
+      const voisine = Math.abs(m - but) <= 2; // les notes voisines restent dans la gamme ou chromatiques
+      if (!voisine && !gamme.includes(m % 12)) continue;
+      candidats.push([m, Math.exp(approcheDeBasse(m - but) + 0.5 * pasDeBasse(m - d))]);
+    }
     return tirer(candidats, hasard) ?? (but + 1 <= AIGU ? but + 1 : but - 1);
   }
 }

@@ -4,8 +4,10 @@
 // Gamme : histogramme des notes pondéré par leur durée, qui s'efface avec le temps.
 // - l'ensemble des notes jouées désigne la gamme (c'est ce qui fixe l'armure) ;
 // - la tonique est la note sur laquelle on insiste : notes longues, quinte, fins de phrase.
-// Accord : pour chaque mesure, l'accord qui explique le mieux les notes jouées dans la mesure,
-// en préférant les accords de la gamme ; sans indice clair, l'accord précédent est conservé.
+// Accord : pour chaque mesure, l'accord qui explique le mieux les notes jouées, d'après ce qu'ont joué
+// de vrais solistes sur chaque accord (modele.ts), en tenant compte de la tonalité et de l'accord d'avant.
+// Sans indice clair, l'accord précédent est conservé.
+import { dansLaTonalite, enchainement, vraisemblanceNote, type Place } from './modele.ts';
 
 export type TypeGamme =
   | 'majeur' | 'mineur' | 'dorien' | 'mixolydien' | 'blues'
@@ -13,7 +15,9 @@ export type TypeGamme =
 export type Gamme = { tonique: number; type: TypeGamme };
 export type TypeAccord = keyof typeof ACCORDS;
 export type Accord = { fondamentale: number; type: TypeAccord };
-export type Mesure = { numero: number; debut: number; poids: number[]; accord: Accord | null };
+// poids : secondes de chaque note ; parPlace : la même chose en temps, selon que la note est attaquée
+// entre deux temps [0], sur un temps faible [1] ou sur un temps fort [2].
+export type Mesure = { numero: number; debut: number; poids: number[]; parPlace: number[][]; accord: Accord | null };
 
 // notes : demi-tons depuis la tonique ; ionien : où se trouve la tonique du majeur qui donne l'armure ;
 // priorite : départage les gammes qui expliquent aussi bien les notes jouées ; les modes rares
@@ -49,11 +53,20 @@ const PREUVE_MIN = 1.5; // s de notes jouées (au total, pauses non comptées) a
 const SEUIL_VALIDATION = 0.6; // ≈ avoir mené pendant une mesure (l'avance s'use au rythme d'une mesure)
 const POIDS_FIN_PHRASE = 0.5; // s ajoutées à la note qui termine une phrase (elle sonne comme une tonique)
 const ANTICIPATION = 0.08; // s : une note attaquée juste avant le temps 1 compte pour la nouvelle mesure
-const PREUVE_ACCORD = 0.15; // s de notes dans la mesure pour proposer un nouvel accord
+const PREUVE_ACCORD = 0.3; // temps de notes dans la mesure pour proposer un nouvel accord
 const MESURES_GARDEES = 8;
 
-const MARGE_CHANGEMENT = 0.1; // avance qu'un accord doit avoir sur l'accord attendu pour le remplacer
-const QUINTE = 0.05; // préférence pour l'enchaînement naturel du jazz : la fondamentale descend d'une quinte
+const BONUS_ATTENDU = 2.5; // poids (en log) d'un retour II – V attendu en fin de section
+// Poids des notes du sax face aux habitudes apprises : au-dessus de 1, le groupe suit plus franchement
+// ce que tu joues (sur les solos de la base, 1 colle le mieux aux grilles écrites ; mais en jam, c'est toi qui mènes).
+const CONFIANCE_SAX = 2;
+// Bonus (en log) quand le sax fait entendre presque toutes les notes de l'accord dans la mesure en cours (un arpège) :
+// la fondamentale, la tierce et la septième pèsent le plus. Réglé sur les solos de la base (outils/apprendre.mjs).
+const FORME = 3;
+// Changement au milieu de la mesure : il faut entendre sa fondamentale, sa tierce et une autre de ses notes
+// et une avance nette sur l'accord que joue le groupe (sur de vrais solos : moins d'une mesure sur cent à tort).
+const FORME_MILIEU = 0.6;
+const MARGE_MILIEU = 2.5;
 
 const zeros = () => new Array<number>(12).fill(0);
 const somme = (t: number[]) => t.reduce((a, b) => a + b, 0);
@@ -85,6 +98,9 @@ export class Harmonie {
   private fins = zeros();
   private derniereHeure = -1;
   private notePrecedente: number | null = null;
+  private placeAttaque: Place = 0; // où la note en cours a été attaquée…
+  private mesureAttaque: Mesure | null = null; // … et dans quelle mesure
+  private dureeNote = 0; // temps déjà comptés pour la note en cours
   private tempsJoue = 0; // ne s'efface pas : les respirations entre les phrases ne retardent pas la gamme
   private avance = new Map<string, number>(); // temps passé en tête, récent, par gamme
   private aVenir: { numero: number; debut: number }[] = [];
@@ -109,22 +125,38 @@ export class Harmonie {
       this.fins[i] *= effacement;
     }
     if (note === null && this.notePrecedente !== null) this.fins[this.notePrecedente % 12] += POIDS_FIN_PHRASE;
+    const attaque = note !== null && note !== this.notePrecedente;
     this.notePrecedente = note;
 
     // Passage à la mesure suivante : l'accord de celle qui se termine est figé.
     while (this.aVenir.length && this.aVenir[0].debut - ANTICIPATION <= heure) {
       const { numero, debut } = this.aVenir.shift()!;
       const accord = this.mesures.at(-1)?.accord ?? null;
-      this.mesures = [...this.mesures, { numero, debut, poids: zeros(), accord }].slice(-MESURES_GARDEES);
+      this.mesures = [...this.mesures, { numero, debut, poids: zeros(), parPlace: [zeros(), zeros(), zeros()], accord }].slice(-MESURES_GARDEES);
     }
     if (note === null) return;
 
     const pc = note % 12;
     this.poids[pc] += dt;
-    const courante = this.mesures.at(-1);
-    if (courante) {
-      courante.poids[pc] += dt;
-      courante.accord = this.accordDe(courante.poids, this.mesures.at(-2)?.accord ?? null, TOUS_LES_ACCORDS);
+    // Comme dans la base apprise, une note compte entière dans la mesure (et à la place) où elle est
+    // attaquée, deux temps au plus : une note tenue au-delà de la barre ne déborde pas sur la mesure suivante.
+    const duTemps = dureeMesure / 4;
+    if (attaque) {
+      this.mesureAttaque = this.mesures.at(-1) ?? null;
+      this.dureeNote = 0;
+      if (this.mesureAttaque) {
+        const position = Math.max(0, (heure - this.mesureAttaque.debut) / duTemps);
+        const temps = Math.floor(position);
+        this.placeAttaque = position - temps >= 0.15 ? 0 : temps % 2 === 0 ? 2 : 1;
+      }
+    }
+    const m = this.mesureAttaque;
+    if (m && this.dureeNote < 2) {
+      this.dureeNote += dt / duTemps;
+      m.poids[pc] += dt;
+      m.parPlace[this.placeAttaque][pc] += dt / duTemps;
+      const k = this.mesures.indexOf(m);
+      if (k >= 0) m.accord = this.accordDe(m, this.mesures[k - 1]?.accord ?? null);
     }
 
     this.tempsJoue += dt;
@@ -159,54 +191,66 @@ export class Harmonie {
     return meilleure;
   }
 
-  // Cerveau : l'accord que le groupe jouera à la mesure suivante, choisi parmi les accords de la gamme
-  // d'après les notes de la mesure en cours (et un peu de la précédente, pour un jeu très aéré).
-  // Sans indice clair : l'accord attendu (un retour II – V en fin de section), sinon la tonique.
+  // Cerveau du mode Jam : l'accord que le groupe jouera à la mesure suivante. Trois indices s'additionnent :
+  // ce que le sax joue en ce moment, ce qui suit d'habitude l'accord en cours, et la tonalité.
+  // attendu : un retour II – V en fin de section, préféré quand le sax ne dit rien de plus fort.
   accordSuivant(actuel: Accord | null, attendu: Accord | null = null): Accord | null {
     if (!this.gamme) return null;
     const [avant, courante] = [this.mesures.at(-2), this.mesures.at(-1)];
-    const poids = zeros().map((_, i) => (courante?.poids[i] ?? 0) + 0.25 * (avant?.poids[i] ?? 0));
-    const candidats = accordsDeLaGamme(this.gamme);
-    const parDefaut = attendu ?? candidats[0];
-    const total = somme(poids);
-    if (total < PREUVE_ACCORD) return parDefaut;
-    // La préférence pour l'accord attendu passe par la marge : pas de bonus de tonique en plus.
+    const parPlace = [0, 1, 2].map((p) => zeros().map((_, i) => (courante?.parPlace[p][i] ?? 0) + 0.25 * (avant?.parPlace[p][i] ?? 0)));
+    const indice = somme(parPlace.flat()) >= PREUVE_ACCORD;
     const note = (a: Accord) =>
-      this.score(poids, total, a, actuel, false) +
-      (actuel && (a.fondamentale - actuel.fondamentale + 12) % 12 === 5 ? QUINTE : 0);
-    const meilleur = candidats.reduce((m, a) => (note(a) > note(m) ? a : m));
-    return note(meilleur) - note(parDefaut) < MARGE_CHANGEMENT ? parDefaut : meilleur;
+      (indice ? CONFIANCE_SAX * this.ecoute(parPlace, a) + FORME * forme(courante?.parPlace ?? parPlace, a) : 0) +
+      dansLaTonalite(a, this.gamme!) +
+      (actuel ? enchainement(actuel, a) : 0) +
+      (memeAccord(attendu, a) ? BONUS_ATTENDU : 0);
+    return TOUS_LES_ACCORDS.reduce((m, a) => (note(a) > note(m) ? a : m));
   }
 
-  private accordDe(poids: number[], precedent: Accord | null, candidats: Accord[]): Accord | null {
-    const total = somme(poids);
-    if (total < PREUVE_ACCORD) return precedent;
-    let meilleur: Accord | null = null;
-    let max = -Infinity;
-    for (const a of candidats) {
-      const score = this.score(poids, total, a, precedent);
-      if (score > max) [max, meilleur] = [score, a];
-    }
-    return meilleur;
+  // Réflexe du mode Jam, sur le 3e temps : si le sax dessine nettement un autre accord depuis le début
+  // de la mesure (un arpège), le groupe le rejoint tout de suite au lieu d'attendre la mesure suivante.
+  accordEnCours(actuel: Accord | null): Accord | null {
+    const courante = this.mesures.at(-1);
+    if (!this.gamme || !courante || somme(courante.parPlace.flat()) < 2 * PREUVE_ACCORD) return null;
+    const note = (a: Accord) => CONFIANCE_SAX * this.ecoute(courante.parPlace, a) + FORME * forme(courante.parPlace, a) + dansLaTonalite(a, this.gamme!);
+    const meilleur = TOUS_LES_ACCORDS.reduce((m, a) => (note(a) > note(m) ? a : m));
+    const net = forme(courante.parPlace, meilleur) >= FORME_MILIEU && (!actuel || note(meilleur) - note(actuel) >= MARGE_MILIEU);
+    return net && !memeAccord(meilleur, actuel) ? meilleur : null;
   }
 
-  // Un accord explique les notes jouées : ses notes comptent (tierce et septième, qui le caractérisent,
-  // un peu plus), ses tensions pèsent un peu, les autres notes pénalisent.
-  // Bonus : accord de la gamme, accord de tonique, même accord qu'avant.
-  private score(poids: number[], total: number, a: Accord, precedent: Accord | null, bonusTonique = true) {
-    const def = ACCORDS[a.type];
-    const notes = def.notes.map((n) => (a.fondamentale + n) % 12);
-    const dedans = somme(notes.map((n) => poids[n]));
-    const tensions = somme(def.tensions.map((n) => poids[(a.fondamentale + n) % 12]));
-    const caracteristiques = somme(def.notes.filter((n) => ![0, 6, 7].includes(n)).map((n) => poids[(a.fondamentale + n) % 12]));
-    const brut = dedans + 0.3 * poids[a.fondamentale] + 0.3 * caracteristiques - 0.2 * tensions - 0.8 * (total - dedans - tensions);
-    let score = brut / total + def.priorite;
-    const gamme = this.gamme && notesDeLaGamme(this.gamme);
-    if (gamme && notes.every((n) => gamme.includes(n))) score += 0.15;
-    if (bonusTonique && this.gamme && a.fondamentale === this.gamme.tonique) score += 0.1;
-    if (memeAccord(precedent, a)) score += 0.05;
-    return score;
+  // Accord d'une mesure jouée (l'analyse affichée « toi : … »).
+  private accordDe(m: Mesure, precedent: Accord | null): Accord | null {
+    if (somme(m.parPlace.flat()) < PREUVE_ACCORD) return precedent;
+    const note = (a: Accord) =>
+      CONFIANCE_SAX * this.ecoute(m.parPlace, a) +
+      FORME * forme(m.parPlace, a) +
+      (this.gamme ? dansLaTonalite(a, this.gamme) : 0) +
+      (precedent ? enchainement(precedent, a) : 0);
+    return TOUS_LES_ACCORDS.reduce((meilleur, a) => (note(a) > note(meilleur) ? a : meilleur));
   }
+
+  // Probabilité (en log) que l'accord explique ces notes, d'après ce que jouent de vrais solistes sur chaque accord.
+  private ecoute(parPlace: number[][], a: Accord) {
+    let s = 0;
+    parPlace.forEach((poids, place) => {
+      for (let pc = 0; pc < 12; pc++) if (poids[pc]) s += poids[pc] * vraisemblanceNote(pc, a, place as Place);
+    });
+    return s;
+  }
+}
+
+// Part de l'accord que l'on entend dans la mesure (0 à 1) : chaque note de l'accord jouée au moins
+// un quart de temps compte, la fondamentale et la tierce un peu plus.
+export function forme(parPlace: number[][], a: Accord) {
+  let entendu = 0;
+  let total = 0;
+  ACCORDS[a.type].notes.forEach((n, k) => {
+    const importance = k < 2 ? 1.5 : 1; // fondamentale et tierce
+    total += importance;
+    const pc = (a.fondamentale + n) % 12;
+    if (parPlace.reduce((s, p) => s + p[pc], 0) >= 0.25) entendu += importance;
+  });
+  return Math.max(0, entendu / total - 0.5) * 2; // rien en dessous de la moitié de l'accord
 }
 
 // Rôle d'une note dans un accord (intervalle depuis la fondamentale).

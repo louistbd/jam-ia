@@ -19,6 +19,7 @@ export interface Conduite {
 
 export class ConduiteJam implements Conduite {
   accords = new Map<number, Accord>(); // accord joué par le groupe, par mesure
+  milieux = new Map<number, Accord>(); // accord pris au 3e temps, quand le sax en a dessiné un autre
   entreeBasse: number | null = null; // mesure où la contrebasse est entrée
   harmonie: Harmonie;
 
@@ -27,7 +28,8 @@ export class ConduiteJam implements Conduite {
   }
 
   accordAu(n: number) {
-    return this.accords.get(mesureDu(n)) ?? null;
+    const mesure = mesureDu(n);
+    return (n % 4 >= 2 ? this.milieux.get(mesure) : undefined) ?? this.accords.get(mesure) ?? null;
   }
 
   gammeAu() {
@@ -60,9 +62,14 @@ export class ConduiteJam implements Conduite {
       }
       if (this.entreeBasse === null && h.gamme) this.entreeBasse = mesure;
     }
+    // Sur le 3e temps, réflexe : un accord nettement dessiné par le sax est rejoint tout de suite.
+    if (n % 4 === 2 && this.entreeBasse !== null) {
+      const nouveau = h.accordEnCours(this.accordAu(n));
+      if (nouveau) this.milieux.set(mesure, nouveau);
+    }
     // Sur le 4e temps, le cerveau choisit l'accord de la mesure suivante : la basse peut y mener.
     if (n % 4 === 3 && h.gamme) {
-      this.accords.set(mesure + 1, h.accordSuivant(this.accords.get(mesure) ?? null, this.attendu(mesure + 1))!);
+      this.accords.set(mesure + 1, h.accordSuivant(this.accordAu(n), this.attendu(mesure + 1))!);
     }
   }
 

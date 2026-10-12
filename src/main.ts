@@ -222,9 +222,10 @@ function afficherGrille(e: Ecoute | null) {
         cases.push('<div class="case"><small>&nbsp;</small><div class="muet">–</div></div>');
         continue;
       }
-      const duGroupe = jam?.accords.get(m.numero);
+      const duGroupe = [jam?.accords.get(m.numero), jam?.milieux.get(m.numero)].filter((a): a is Accord => !!a);
       const etat = !session ? '' : m.numero === mesureEntendue() ? ' courante' : m.numero > mesureEntendue() ? ' suivante' : '';
-      cases.push(`<div class="case${etat}"><small>${m.numero}</small><div>${duGroupe ? nomAccord(duGroupe, gamme) : '–'}</div><em>${m.toi ? `toi : ${nomAccord(m.toi, gamme)}` : '&nbsp;'}</em></div>`);
+      const deux = duGroupe.length > 1 ? ' deux' : '';
+      cases.push(`<div class="case${etat}${deux}"><small>${m.numero}</small><div>${duGroupe.length ? nomsAccords(duGroupe, gamme) : '–'}</div><em>${m.toi ? `toi : ${nomAccord(m.toi, gamme)}` : '&nbsp;'}</em></div>`);
     }
   }
   $('grille').innerHTML = cases.join('');

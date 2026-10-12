@@ -75,6 +75,24 @@ const fin = [6, 7, 8, 9].map((m) => nom(jam.accords.get(m) ?? null)).join(' ');
 verifier(fin === 'Domaj7 Rém7 Sol7 Domaj7', `jam, sax silencieux, mesures 6 à 9 : ${fin}`);
 verifier(jam.jouent(1).contrebasse && !jam.jouent(2).piano && jam.jouent(3).piano, 'jam : contrebasse dès la gamme, piano deux mesures après');
 
+// Réflexe du 3e temps : un arpège net de Do7 sur les deux premiers temps → le groupe passe à Do7 tout de suite ;
+// une simple gamme ne fait rien changer.
+for (const [titre, notes, attendu] of [
+  ['arpège Do Mi Sol Si♭', [60, 64, 67, 70], 'Do7'],
+  ['gamme Fa Sol La Si♭', [65, 67, 69, 70], '—'],
+] as const) {
+  const reflexe = new Harmonie();
+  reflexe.gamme = { tonique: 5, type: 'majeur' };
+  const jamReflexe = new ConduiteJam(reflexe);
+  jamReflexe.entreeBasse = 1;
+  jamReflexe.accords.set(1, { fondamentale: 5, type: 'maj7' });
+  let t = 0;
+  reflexe.nouvelleMesure(1, 0);
+  for (const n of notes) for (let k = 0; k < 0.25 / 0.005; k++) reflexe.ajouter(n, (t += 0.005), 2);
+  jamReflexe.preparer(2, 1); // 3e temps de la mesure 1
+  verifier(nom(jamReflexe.milieux.get(1) ?? null) === attendu, `réflexe du 3e temps, ${titre} → ${nom(jamReflexe.milieux.get(1) ?? null)}`);
+}
+
 // 3. Grilles : toutes les formes, dans toutes les tonalités, avec des tirages variés.
 const LONGUEURS: Record<StyleGrille, number> = { blues: 12, majeur: 16, mineur: 16, aaba: 32, modal: 16 };
 for (const style of Object.keys(STYLES) as StyleGrille[]) {
