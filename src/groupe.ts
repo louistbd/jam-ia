@@ -80,7 +80,11 @@ export class Groupe {
     // Le groupe suit vite une montée du sax, mais ne retombe pas à chaque respiration.
     const brute = this.ecoute.intensite;
     this.intensite += (brute - this.intensite) * (brute > this.intensite ? 0.5 : 0.08);
-    const intensite = this.intensite;
+    const c = this.conduite;
+    c.preparer(n, heure);
+    // Une ballade (un standard joué en ballade) reste douce et en deux temps, quel que soit l'élan du sax.
+    const ballade = c.jeu(mesure) === 'ballade';
+    const intensite = ballade ? Math.min(this.intensite, 0.3) : this.intensite;
 
     // Réflexe : le sax joue-t-il, vient-il de finir une phrase (au moins trois temps de jeu) ?
     const saxActif = this.ctx.currentTime - this.ecoute.derniereActivite < SILENCE_DE_PHRASE;
@@ -90,8 +94,6 @@ export class Groupe {
     // Walking dès que ça monte ; retour au two-feel après quatre mesures calmes.
     if (n % 4 === 0) this.mesuresCalmes = niveau === 1 ? this.mesuresCalmes + 1 : 0;
 
-    const c = this.conduite;
-    c.preparer(n, heure);
     const decompte = c.decompte(mesure);
     const finDeSection = c.finDeSection(mesure);
     const placeDansSection = c.placeDansSection(mesure);
@@ -127,7 +129,7 @@ export class Groupe {
         temps: n % 4, heure, duree, accord, intensite,
         troncon: troncon(n, accordAu),
         gamme: gammeDeLAccord(accord, c.gammeAu(n)),
-        deuxTemps: this.mesuresCalmes >= 4,
+        deuxTemps: ballade || this.mesuresCalmes >= 4,
         relance: niveau === 3,
       });
     }

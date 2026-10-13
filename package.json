@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite --open",
     "build": "tsc && vite build",
-    "test": "node src/harmonie.test.ts && node src/groupe.test.ts && node src/reseau.test.ts && node src/batteur.test.ts"
+    "test": "node src/harmonie.test.ts && node src/groupe.test.ts && node src/reseau.test.ts && node src/batteur.test.ts && node src/standards.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

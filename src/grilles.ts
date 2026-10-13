@@ -16,6 +16,8 @@ export const STYLES: Record<StyleGrille, string> = {
 
 export type Grille = {
   style: StyleGrille;
+  nom?: string; // un standard (standards.ts) : son titre
+  jeu?: 'ballade' | 'swing' | 'bossa' | 'modal';
   gamme: Gamme; // tonalité de la grille
   mesures: Accord[][]; // un ou deux accords par mesure
   sections: number[]; // mesures (à partir de 0) qui ouvrent une section : la batterie y relance

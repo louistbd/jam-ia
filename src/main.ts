@@ -7,6 +7,7 @@ import { Groupe } from './groupe';
 import { Harmonie, degreDansGamme, fonctionDansAccord, placeDansAccord, type Accord, type Gamme } from './harmonie';
 import { INSTRUMENTS } from './instruments';
 import { Journal } from './journal';
+import { STANDARDS, grilleDuStandard } from './standards';
 import { armure, nomAccord, nomGamme, nomNote, notesGamme, reglerTransposition, texteArmure, transposition } from './notation';
 
 const TEMPO_MIN = 60;
@@ -90,13 +91,23 @@ reglerInstrument();
 // ---------- Mode et grille ----------
 
 for (const [valeur, libelle] of Object.entries(STYLES)) styleGrille.add(new Option(libelle, valeur));
+const groupeStandards = document.createElement('optgroup');
+groupeStandards.label = 'Standards';
+for (const [cle, { nom }] of Object.entries(STANDARDS)) groupeStandards.append(new Option(nom, `standard:${cle}`));
+styleGrille.append(groupeStandards);
 TONALITES_ECRITES.forEach((nom, ecrit) => tonaliteGrille.add(new Option(nom, String(ecrit))));
 
 function nouvelleGrille() {
   const styles = Object.keys(STYLES) as StyleGrille[];
-  const style = styleGrille.value === 'hasard' ? styles[Math.floor(Math.random() * styles.length)] : (styleGrille.value as StyleGrille);
   const ecrit = tonaliteGrille.value === 'hasard' ? Math.floor(Math.random() * 12) : Number(tonaliteGrille.value);
-  grille = genererGrille(style, (ecrit - transposition + 120) % 12);
+  if (styleGrille.value.startsWith('standard:')) {
+    // Un standard : dans sa tonalité habituelle, sauf si tu en choisis une.
+    const cle = styleGrille.value.slice('standard:'.length);
+    grille = grilleDuStandard(cle, tonaliteGrille.value === 'hasard' ? undefined : (ecrit - transposition + 120) % 12);
+  } else {
+    const style = styleGrille.value === 'hasard' ? styles[Math.floor(Math.random() * styles.length)] : (styleGrille.value as StyleGrille);
+    grille = genererGrille(style, (ecrit - transposition + 120) % 12);
+  }
   // En cours de jeu, elle commence au tour suivant, sans couper la musique.
   if (session && conduite instanceof ConduiteGrille) {
     conduite.changer(grille, Math.floor(tempsProgramme / 4) + 1);
@@ -107,7 +118,11 @@ function nouvelleGrille() {
 }
 
 $('nouvelle-grille').onclick = nouvelleGrille;
-styleGrille.onchange = nouvelleGrille;
+styleGrille.onchange = () => {
+  // Un standard arrive avec son tempo habituel (tu peux le changer ensuite).
+  if (styleGrille.value.startsWith('standard:')) changerTempo(STANDARDS[styleGrille.value.slice('standard:'.length)].tempo);
+  nouvelleGrille();
+};
 tonaliteGrille.onchange = nouvelleGrille;
 
 boutonsMode.forEach((bouton) => {
@@ -273,7 +288,7 @@ function afficherGrille(e: Ecoute | null) {
     const pos = session && conduite instanceof ConduiteGrille ? conduite.position(mesureEntendue()) : null;
     const g = pos?.grille ?? (conduite instanceof ConduiteGrille ? conduite.grille : grille);
     if (!g) return;
-    $('titre-grille').textContent = `Grille · ${STYLES[g.style]}${pos ? ` · tour ${pos.tour}` : ''}`;
+    $('titre-grille').textContent = `Grille · ${g.nom ?? STYLES[g.style]}${g.jeu ? ` · ${g.jeu}` : ''}${pos ? ` · tour ${pos.tour}` : ''}`;
     g.mesures.forEach((m, i) => {
       const etat = pos?.mesure === i ? ' courante' : '';
       const section = g.sections.includes(i) && i > 0 ? ' section' : '';

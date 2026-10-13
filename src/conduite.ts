@@ -16,6 +16,7 @@ export interface Conduite {
   decompte(mesure: number): boolean;
   finDeSection(mesure: number): boolean; // la mesure suivante ouvre une section : la batterie relance
   placeDansSection(mesure: number): number; // mesures depuis le début de la section (0 : la première)
+  jeu(mesure: number): Grille['jeu'] | null; // ballade, swing… quand on joue un standard
 }
 
 export class ConduiteJam implements Conduite {
@@ -47,6 +48,10 @@ export class ConduiteJam implements Conduite {
 
   placeDansSection(mesure: number) {
     return (mesure - 1) % 8;
+  }
+
+  jeu() {
+    return null;
   }
 
   // La contrebasse entre dès que la gamme est reconnue, le piano deux mesures après.
@@ -145,6 +150,10 @@ export class ConduiteGrille implements Conduite {
   placeDansSection(mesure: number) {
     const p = this.position(mesure);
     return p ? p.mesure - Math.max(0, ...p.grille.sections.filter((s) => s <= p.mesure)) : 0;
+  }
+
+  jeu(mesure: number) {
+    return (this.position(mesure)?.grille ?? this.grille).jeu ?? null;
   }
 
   jouent(mesure: number) {
