@@ -8,6 +8,8 @@ import { defineConfig } from 'vite';
 const SESSIONS = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'jam-ia', 'sessions');
 
 export default defineConfig({
+  // Le cerveau du groupe (entrainement/serveur.py, lancé par lancer.bat) répond sous /cerveau.
+  server: { proxy: { '/cerveau': { target: 'http://127.0.0.1:8765', rewrite: (chemin) => chemin.replace(/^\/cerveau/, '') } } },
   plugins: [
     {
       name: 'journaux-de-session',

@@ -29,6 +29,7 @@ export class Ecoute {
   dernieresNotes: number[] = []; // les 8 dernières notes attaquées
   derniereActivite = -Infinity; // heure (horloge audio) de la dernière analyse où le sax jouait
   journal: Journal | null = null; // pendant une session : chaque note attaquée y est notée
+  notesJouees: [number, number][] = []; // [heure, midi] de chaque note attaquée (le cerveau du groupe les lit)
 
   private historique: { heure: number; rms: number }[] = [];
   private attaques: number[] = [];
@@ -100,6 +101,8 @@ export class Ecoute {
         this.attaques.push(heure);
         this.dernieresNotes = [...this.dernieresNotes, midi].slice(-8);
         this.journal?.note(heure - this.latence, midi);
+        this.notesJouees.push([heure - this.latence, midi]);
+        if (this.notesJouees.length > 512) this.notesJouees.splice(0, 256);
       }
       if (midi !== null) this.derniereNote = midi;
       this.note = midi;

@@ -55,6 +55,12 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   change de sons ou de modèle.
 - Batteur-agent, nuances : le réseau suit mal l'énergie demandée (il garde la nuance
   de ce qu'il vient de jouer). La nuance d'ensemble est appliquée au moment de jouer.
+- Cerveau (modèle de Stanford), ton sax : il doit être donné comme une partie à
+  accompagner (des « contrôles », comme la mélodie à l'entraînement). Donné comme
+  une note du groupe, le modèle se met à l'imiter au piano et s'emballe (plus de
+  100 notes par mesure). Sur la RTX 4050 : ne calculer que la prédiction du dernier
+  jeton, et rejouer le pas d'un jeton d'un bloc (CUDA graph, moteur.py), sinon
+  « out of memory » puis 27 ms par pas.
 - Batteur-agent, dérive : en jouant seul, un réseau peut perdre un geste pour de bon
   (le charleston au pied disparaissait). Remède : en faire une intention explicite
   (« pied sur 2 et 4 ») et tirer à température 0,85. Vérifier sur plusieurs parties

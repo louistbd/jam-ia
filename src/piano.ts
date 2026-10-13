@@ -7,7 +7,7 @@ import { ratioSwing } from './batterie.ts';
 import { Echantillonneur } from './echantillons.ts';
 import { ACCORDS, memeAccord, type Accord, type TypeAccord } from './harmonie.ts';
 
-const ENREGISTREES = [48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
+export const ENREGISTREES = [48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
 const BAS = 50; // Ré3
 const HAUT = 77; // Fa5 : le médium, sans couvrir le sax
 

@@ -5,6 +5,8 @@
 // - Conduite, à chaque mesure : l'accord à jouer (choisi d'après le sax, ou lu dans la grille).
 import { Batterie, type Intensite } from './batterie';
 import { Batteur, type Coup } from './batteur';
+import { Cerveau } from './cerveau';
+import type { Grille } from './grilles';
 import { troncon, type Conduite } from './conduite';
 import { Contrebasse } from './contrebasse';
 import type { Ecoute } from './ecoute';
@@ -25,6 +27,10 @@ export class Groupe {
   batteurAppris = true; // le batteur-agent ; sinon l'ancien batteur à règles, gardé en secours
   readonly batteur: Batteur | null; // null si son réseau n'a pas pu être chargé
   journal: Journal | null = null; // chaque temps y est noté : ce que le sax jouait, ce que le groupe a fait
+  // Le cerveau (modèle de Stanford sur la carte graphique) : quand il est branché, c'est lui qui écrit
+  // ce que jouent les trois musiciens ; debutGrille : la mesure (de la session) où commence la grille.
+  private cerveau: Cerveau | null = null;
+  private debutGrille = 0;
   private niveauAuto: Intensite = 1;
   private intensite = 0; // intensité du sax, lissée : elle monte vite et redescend lentement
   private mesuresCalmes = 4; // mesures de suite au niveau 1 : à partir de 4, la basse passe en two-feel
@@ -69,6 +75,19 @@ export class Groupe {
     return new Groupe(ctx, ecoute, conduite, musiciens, volumes);
   }
 
+  // Branche le cerveau sur une grille ; rend false s'il ne répond pas (lancer.bat le démarre).
+  async brancherCerveau(grille: Grille, tempo: number, debutGrille: number) {
+    if (!this.batteur) return false;
+    try {
+      this.cerveau = await Cerveau.creer(this.ctx, this.volumes, this.batteur, grille, tempo, this.ecoute.notesJouees);
+      this.debutGrille = debutGrille;
+      return true;
+    } catch (e) {
+      console.error('Cerveau indisponible, le groupe joue avec ses règles :', e);
+      return false;
+    }
+  }
+
   // v : de 0 à 1, comme le curseur.
   reglerVolume(instrument: Instrument, v: number) {
     this.volumes[instrument].gain.setTargetAtTime(v * EQUILIBRE[instrument], this.ctx.currentTime, 0.02);
@@ -95,6 +114,12 @@ export class Groupe {
     if (n % 4 === 0) this.mesuresCalmes = niveau === 1 ? this.mesuresCalmes + 1 : 0;
 
     const decompte = c.decompte(mesure);
+    if (this.cerveau && !decompte) {
+      this.cerveau.intensite = intensite;
+      this.cerveau.jouerTemps(mesure - this.debutGrille, n % 4, heure);
+      this.journal?.temps({ n, heure: Math.round(heure * 1000) / 1000, cerveau: true, sax: { intensite: brute, note: this.ecoute.note } });
+      return;
+    }
     const finDeSection = c.finDeSection(mesure);
     const placeDansSection = c.placeDansSection(mesure);
     const agent = this.batteurAppris ? this.batteur : null;

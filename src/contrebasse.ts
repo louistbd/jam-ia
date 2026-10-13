@@ -12,7 +12,7 @@ import { approcheDeBasse, pasDeBasse } from './modele.ts';
 
 const GRAVE = 28; // Mi1, la corde à vide la plus grave
 const AIGU = 50; // Ré3 : au-delà, la basse marcherait sur le piano
-const ENREGISTREES = [28, 30, 31, 34, 36, 38, 40, 42, 44, 45, 49, 52, 56];
+export const ENREGISTREES = [28, 30, 31, 34, 36, 38, 40, 42, 44, 45, 49, 52, 56];
 
 export type Troncon = { pos: number; reste: number; cible: Accord | null; suite: boolean };
 

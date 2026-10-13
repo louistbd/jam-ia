@@ -45,7 +45,11 @@ def ecrire(moteur, passe, a_venir, debut: int, fin: int, instruments, top_p=0.95
     a_venir : jetons de contrôle (la grille à venir), triés par temps ; annoncés DELTA s à l'avance.
     Rend le flux ajouté (annonces et notes, dans l'ordre), les notes écrites seules, et les contrôles restants."""
     histoire = passe[-HISTOIRE_MAX:]  # HISTOIRE_MAX est un multiple de 3 : on coupe entre deux notes
-    decalage = ops.min_time(histoire, seconds=False) if histoire else 0
+    # Le modèle compte le temps sur 100 s au plus : on oublie ce qui date de plus de 90 s.
+    temps_abs = lambda t, n: t - ATIME_OFFSET if n >= CONTROL_OFFSET else t
+    garde = [k for k in range(0, len(histoire), 3) if temps_abs(histoire[k], histoire[k + 2]) >= debut - 9000]
+    histoire = [x for k in garde for x in histoire[k:k + 3]]
+    decalage = ops.min_time(histoire, seconds=False) if histoire else debut
     relatif = lambda toks: [t - decalage if k % 3 == 0 else t for k, t in enumerate(toks)]
     moteur.oublier()
     logits = moteur.lire([ANTICIPATE] + relatif(histoire))

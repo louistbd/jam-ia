@@ -19,6 +19,17 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const points = document.querySelectorAll<HTMLElement>('.point');
 const boutonsIntensite = document.querySelectorAll<HTMLButtonElement>('#intensite-batterie button');
 const boutonsBatteur = document.querySelectorAll<HTMLButtonElement>('#choix-batteur button');
+const boutonsGroupe = document.querySelectorAll<HTMLButtonElement>('#choix-groupe button');
+let avecCerveau = false; // le groupe joué par le cerveau (modèle de Stanford), en mode Grille
+boutonsGroupe.forEach((bouton) => {
+  bouton.onclick = () => {
+    avecCerveau = bouton.dataset.groupe === 'cerveau';
+    boutonsGroupe.forEach((b) => b.classList.toggle('actif', b === bouton));
+    $('aide-groupe').textContent = avecCerveau
+      ? 'Cerveau IA : pris en compte au prochain démarrage, en mode Grille (tempo fixe pendant le morceau)'
+      : 'Cerveau IA : le modèle de Stanford sur ta carte graphique, en mode Grille';
+  };
+});
 const boutonsMode = document.querySelectorAll<HTMLButtonElement>('.modes button');
 const tempo = $<HTMLInputElement>('tempo');
 const accel = $<HTMLInputElement>('accel');
@@ -47,7 +58,9 @@ const mesureEntendue = () => Math.floor(tempsEntendu / 4) + 1;
 
 // ---------- Tempo ----------
 
+let tempoFixe = false; // le cerveau écrit sur un tempo donné au départ : pas de changement en cours de morceau
 function changerTempo(v: number) {
+  if (tempoFixe && session) return;
   bpm = Math.round(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, v)));
   tempo.value = String(bpm);
   $('bpm').textContent = String(bpm);
@@ -262,6 +275,14 @@ marche.onclick = async () => {
       groupe.batteurAppris = batteurAppris;
       if (!groupe.batteur) $('aide-batteur').textContent = 'agent indisponible : le batteur classique joue';
       for (const musicien of MUSICIENS) groupe.reglerVolume(musicien, volume(musicien));
+      tempoFixe = false;
+      if (avecCerveau && conduite instanceof ConduiteGrille) {
+        const branche = await groupe.brancherCerveau(conduite.grille, bpm, conduite.debut);
+        tempoFixe = branche;
+        $('aide-groupe').textContent = branche
+          ? 'Cerveau IA : il écrit chaque mesure en écoutant ton sax'
+          : "Cerveau IA indisponible : lance l'appli avec lancer.bat (il démarre le cerveau). Le groupe joue avec ses règles.";
+      }
     }
     // Journal de la session (ton oui du 13 octobre) : de quoi apprendre plus tard à jouer avec toi.
     const journal = new Journal({
