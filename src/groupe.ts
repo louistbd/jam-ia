@@ -4,11 +4,12 @@
 //   ou s'il vient de finir une phrase.
 // - Conduite, à chaque mesure : l'accord à jouer (choisi d'après le sax, ou lu dans la grille).
 import { Batterie, type Intensite } from './batterie';
-import { Batteur } from './batteur';
+import { Batteur, type Coup } from './batteur';
 import { troncon, type Conduite } from './conduite';
 import { Contrebasse } from './contrebasse';
 import type { Ecoute } from './ecoute';
 import { gammeDeLAccord } from './harmonie';
+import type { Journal } from './journal';
 import { Piano } from './piano';
 
 // Équilibre de départ, mesuré : à volume égal, la ride sonne à peu près aussi fort que la contrebasse,
@@ -22,6 +23,7 @@ export class Groupe {
   intensiteBatterie: Intensite | 'auto' = 'auto';
   batteurAppris = true; // le batteur-agent ; sinon l'ancien batteur à règles, gardé en secours
   readonly batteur: Batteur | null; // null si son réseau n'a pas pu être chargé
+  journal: Journal | null = null; // chaque temps y est noté : ce que le sax jouait, ce que le groupe a fait
   private niveauAuto: Intensite = 1;
   private intensite = 0; // intensité du sax, lissée : elle monte vite et redescend lentement
   private mesuresCalmes = 4; // mesures de suite au niveau 1 : à partir de 4, la basse passe en two-feel
@@ -87,16 +89,31 @@ export class Groupe {
     c.preparer(n, heure);
     const decompte = c.decompte(mesure);
     const finDeSection = c.finDeSection(mesure);
-    if (this.batteurAppris && this.batteur) {
-      this.batteur.jouerTemps(n, heure, duree, {
-        decompte, niveau: this.intensiteBatterie, intensite, saxActif, finDePhrase, finDeSection,
-        placeDansSection: c.placeDansSection(mesure), bpm: 60 / duree,
+    const placeDansSection = c.placeDansSection(mesure);
+    const agent = this.batteurAppris ? this.batteur : null;
+    let coups: Coup[] = [];
+    if (agent) {
+      coups = agent.jouerTemps(n, heure, duree, {
+        decompte, niveau: this.intensiteBatterie, intensite, saxActif, finDePhrase, finDeSection, placeDansSection, bpm: 60 / duree,
       });
     } else {
       this.batterie.jouerTemps(n, heure, duree, { niveau, decompte, finDeSection, saxActif, finDePhrase });
     }
 
     const accord = c.accordAu(n);
+    const arrondi = (v: number) => Math.round(v * 1000) / 1000;
+    this.journal?.temps({
+      n, heure: arrondi(heure), bpm: arrondi(60 / duree), decompte, place: placeDansSection, finDeSection,
+      sax: { intensite: arrondi(brute), lissee: arrondi(intensite), actif: saxActif, finDePhrase, note: this.ecoute.note },
+      accord: accord && [accord.fondamentale, accord.type],
+      batteur: agent
+        ? {
+            intention: n % 4 === 0 ? { ...agent.intention, energie: arrondi(agent.intention.energie), densite: arrondi(agent.intention.densite) } : undefined,
+            coups: coups.map((k) => [k.voix, k.pas, arrondi(k.nuance)]),
+          }
+        : 'classique',
+      reglage: this.intensiteBatterie,
+    });
     if (decompte || !accord) return;
     const { contrebasse, piano } = c.jouent(mesure);
     const accordAu = (k: number) => c.accordAu(k);

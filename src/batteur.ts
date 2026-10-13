@@ -176,11 +176,12 @@ export class Batteur {
     return new Batteur(ctx, sortie, reseau, sons);
   }
 
-  jouerTemps(n: number, heure: number, duree: number, j: JeuDuBatteur) {
+  // Joue un temps ; rend les coups joués (pour le journal de session).
+  jouerTemps(n: number, heure: number, duree: number, j: JeuDuBatteur): Coup[] {
     const temps = n % 4;
     if (j.decompte) {
       this.frapper(CERCLE, heure, temps === 0 ? 0.9 : 0.4);
-      return;
+      return [];
     }
     if (temps === 0) this.intention = this.tete.choisir(j);
     const f = this.reseau.fiche;
@@ -195,6 +196,7 @@ export class Batteur {
       .map((c) => ({ ...c, t: heure + ((c.pas + c.decalage) / pas) * duree }))
       .sort((a, b) => a.t - b.t)
       .forEach((c) => this.frapper(c.voix, c.t, c.nuance * dynamique));
+    return coups;
   }
 
   // La nuance (au-delà de 1 : plus fort que tout ce qu'il a joué) choisit la couche (le timbre : un coup

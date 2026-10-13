@@ -6,6 +6,7 @@ import { STYLES, genererGrille, type Grille, type StyleGrille } from './grilles'
 import { Groupe } from './groupe';
 import { Harmonie, degreDansGamme, fonctionDansAccord, placeDansAccord, type Accord, type Gamme } from './harmonie';
 import { INSTRUMENTS } from './instruments';
+import { Journal } from './journal';
 import { armure, nomAccord, nomGamme, nomNote, notesGamme, reglerTransposition, texteArmure, transposition } from './notation';
 
 const TEMPO_MIN = 60;
@@ -149,6 +150,8 @@ marche.onclick = async () => {
     // Arrêt : on coupe l'horloge et on éteint en douceur ce qui était déjà programmé.
     session.horloge.arreter();
     session.sortie.gain.setTargetAtTime(0, ctx!.currentTime, 0.05);
+    session.groupe.journal?.enregistrer();
+    ecoute!.journal = null;
     session = null;
     tempsProgrammes = [];
     tempsEntendu = tempsProgramme = -1;
@@ -186,8 +189,16 @@ marche.onclick = async () => {
     groupe.batteurAppris = batteurAppris;
     if (!groupe.batteur) $('aide-batteur').textContent = 'agent indisponible : le batteur classique joue';
     for (const musicien of MUSICIENS) groupe.reglerVolume(musicien, volume(musicien));
+    // Journal de la session (ton oui du 13 octobre) : de quoi apprendre plus tard à jouer avec toi.
+    const journal = new Journal({
+      date: new Date().toISOString(), mode, instrument: choixInstrument.value,
+      grille: mode === 'grille' ? { style: grille!.style, tonique: grille!.gamme.tonique } : null,
+      batteur: groupe.batteur?.reseau.fiche.resultats ?? null,
+    });
+    groupe.journal = ecoute.journal = journal;
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
       groupe.jouerTemps(n, heure, duree);
+      if (n % 64 === 63) journal.enregistrer(); // toutes les 16 mesures, au cas où l'onglet se ferme
       tempsProgrammes.push({ n, heure });
       tempsProgramme = n;
       // Accélération progressive : on monte au début de chaque bloc de mesures.
