@@ -64,6 +64,12 @@
       .modes button.actif:disabled { opacity: 1; }
 
       /* Réglages de la grille */
+      .assistant form { display: flex; gap: 10px; margin-top: 8px; }
+      .assistant input[type=text] { flex: 1 1 auto; min-width: 0; height: 52px; padding: 0 18px; border-radius: 26px; border: 1px solid var(--bord); background: var(--carte-2); color: var(--texte); font: inherit; font-size: 1.05rem; }
+      .assistant .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+      .assistant .suggestions button { height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--bord); background: transparent; color: var(--doux); font: inherit; font-size: 0.9rem; cursor: pointer; }
+      .assistant #reponse-assistant { color: var(--texte); font-size: 1.05rem; margin: 6px 0 0; }
+      .assistant #cest-parti { margin-top: 12px; border-color: var(--accent); }
       .reglages-grille { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: end; }
       .reglages-grille label { display: grid; gap: 6px; }
       .reglages-grille select { padding: 8px 10px; min-width: 190px; }
@@ -140,6 +146,19 @@
         <h1>Jam IA · <select id="instrument" aria-label="Ton instrument"></select></h1>
         <span id="etat-micro" class="pastille">Micro inactif · casque obligatoire</span>
       </header>
+
+      <section class="carte assistant" aria-label="L'assistant">
+        <label for="demande" class="etiquette">On joue quoi ?</label>
+        <form id="assistant">
+          <input id="demande" type="text" autocomplete="off" placeholder="« Misty en ballade », « un blues en Fa, lent », « Autumn Leaves à 160 »" />
+          <button type="submit" class="tap">Régler le groupe</button>
+        </form>
+        <div class="suggestions">
+          <button type="button">Misty en ballade</button><button type="button">Autumn Leaves</button><button type="button">Blue Bossa</button><button type="button">Un blues en Fa, médium</button><button type="button">Juste un climat modal</button>
+        </div>
+        <p id="reponse-assistant" aria-live="polite"></p>
+        <button id="cest-parti" type="button" class="tap" hidden>C'est parti</button>
+      </section>
 
       <section class="modes" role="group" aria-label="Mode">
         <button data-mode="jam" class="actif"><strong>Jam</strong><span>le groupe te suit</span></button>

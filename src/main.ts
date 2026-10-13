@@ -8,6 +8,7 @@ import { Harmonie, degreDansGamme, fonctionDansAccord, placeDansAccord, type Acc
 import { INSTRUMENTS } from './instruments';
 import { Journal } from './journal';
 import { STANDARDS, grilleDuStandard } from './standards';
+import { comprendre, reglage, repondre } from './assistant';
 import { armure, nomAccord, nomGamme, nomNote, notesGamme, reglerTransposition, texteArmure, transposition } from './notation';
 
 const TEMPO_MIN = 60;
@@ -139,6 +140,46 @@ boutonsMode.forEach((bouton) => {
   };
 });
 
+// ---------- Assistant ----------
+
+// Tonalité annoncée en son réel, et ce qu'elle donne écrit pour ton instrument.
+const NOMS_REELS = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const nomTon = (t: number) => (transposition % 12 ? `${NOMS_REELS[t]} (${TONALITES_ECRITES[(t + transposition) % 12]} pour toi)` : NOMS_REELS[t]);
+
+function demander(texte: string) {
+  if (session) {
+    $('reponse-assistant').textContent = "Arrête d'abord le groupe pour changer de morceau.";
+    return;
+  }
+  const d = comprendre(texte);
+  $('reponse-assistant').textContent = repondre(d, nomTon);
+  $('cest-parti').hidden = !(d.standard || d.style);
+  if (!d.standard && !d.style) return;
+  // Le réglage passe par le mode Grille : morceau ou style, tonalité écrite pour toi, tempo.
+  const { jeu, tempo, tonique } = reglage(d);
+  document.querySelector<HTMLButtonElement>('[data-mode=grille]')!.click();
+  styleGrille.value = d.standard ? `standard:${d.standard}` : d.style!;
+  tonaliteGrille.value = tonique === undefined ? 'hasard' : String((tonique + transposition) % 12);
+  changerTempo(tempo);
+  nouvelleGrille();
+  grille!.jeu = jeu;
+}
+
+$<HTMLFormElement>('assistant').onsubmit = (e) => {
+  e.preventDefault();
+  demander($<HTMLInputElement>('demande').value);
+};
+document.querySelectorAll<HTMLButtonElement>('.assistant .suggestions button').forEach((b) => {
+  b.onclick = () => {
+    $<HTMLInputElement>('demande').value = b.textContent ?? '';
+    demander(b.textContent ?? '');
+  };
+});
+$('cest-parti').onclick = () => {
+  $('cest-parti').hidden = true;
+  if (!session) marche.click();
+};
+
 // ---------- Groupe ----------
 
 boutonsIntensite.forEach((bouton) => {
@@ -256,6 +297,7 @@ marche.onclick = async () => {
 document.addEventListener('click', (e) => (e.target as HTMLElement).closest('button')?.blur());
 document.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLSelectElement) return;
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return; // on écrit à l'assistant
   if (e.code === 'Space') {
     e.preventDefault();
     marche.click();
