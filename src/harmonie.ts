@@ -17,7 +17,11 @@ export type TypeAccord = keyof typeof ACCORDS;
 export type Accord = { fondamentale: number; type: TypeAccord };
 // poids : secondes de chaque note ; parPlace : la même chose en temps, selon que la note est attaquée
 // entre deux temps [0], sur un temps faible [1] ou sur un temps fort [2].
-export type Mesure = { numero: number; debut: number; poids: number[]; parPlace: number[][]; accord: Accord | null };
+// candidats : les deux accords les plus probables de la mesure, avec leur certitude (0 à 1).
+export type Mesure = {
+  numero: number; debut: number; poids: number[]; parPlace: number[][]; accord: Accord | null;
+  candidats: { accord: Accord; certitude: number }[];
+};
 
 // notes : demi-tons depuis la tonique ; ionien : où se trouve la tonique du majeur qui donne l'armure ;
 // priorite : départage les gammes qui expliquent aussi bien les notes jouées ; les modes rares
@@ -54,7 +58,7 @@ const SEUIL_VALIDATION = 0.6; // ≈ avoir mené pendant une mesure (l'avance s'
 const POIDS_FIN_PHRASE = 0.5; // s ajoutées à la note qui termine une phrase (elle sonne comme une tonique)
 const ANTICIPATION = 0.08; // s : une note attaquée juste avant le temps 1 compte pour la nouvelle mesure
 const PREUVE_ACCORD = 0.3; // temps de notes dans la mesure pour proposer un nouvel accord
-const MESURES_GARDEES = 8;
+const MESURES_GARDEES = 16; // assez pour relire une section entière en mode Seul
 
 const BONUS_ATTENDU = 2.5; // poids (en log) d'un retour II – V attendu en fin de section
 // Poids des notes du sax face aux habitudes apprises : au-dessus de 1, le groupe suit plus franchement
@@ -132,7 +136,7 @@ export class Harmonie {
     while (this.aVenir.length && this.aVenir[0].debut - ANTICIPATION <= heure) {
       const { numero, debut } = this.aVenir.shift()!;
       const accord = this.mesures.at(-1)?.accord ?? null;
-      this.mesures = [...this.mesures, { numero, debut, poids: zeros(), parPlace: [zeros(), zeros(), zeros()], accord }].slice(-MESURES_GARDEES);
+      this.mesures = [...this.mesures, { numero, debut, poids: zeros(), parPlace: [zeros(), zeros(), zeros()], accord, candidats: [] }].slice(-MESURES_GARDEES);
     }
     if (note === null) return;
 
@@ -218,15 +222,27 @@ export class Harmonie {
     return net && !memeAccord(meilleur, actuel) ? meilleur : null;
   }
 
-  // Accord d'une mesure jouée (l'analyse affichée « toi : … »).
+  // Accord d'une mesure jouée (l'analyse affichée « toi : … »). Les notes sont des logarithmes de
+  // probabilités : ramenées à une somme de 1, elles disent la certitude de chaque accord.
   private accordDe(m: Mesure, precedent: Accord | null): Accord | null {
     if (somme(m.parPlace.flat()) < PREUVE_ACCORD) return precedent;
-    const note = (a: Accord) =>
-      CONFIANCE_SAX * this.ecoute(m.parPlace, a) +
-      FORME * forme(m.parPlace, a) +
-      (this.gamme ? dansLaTonalite(a, this.gamme) : 0) +
-      (precedent ? enchainement(precedent, a) : 0);
-    return TOUS_LES_ACCORDS.reduce((meilleur, a) => (note(a) > note(meilleur) ? a : meilleur));
+    const notes = TOUS_LES_ACCORDS.map((a) => ({
+      accord: a,
+      note:
+        CONFIANCE_SAX * this.ecoute(m.parPlace, a) +
+        FORME * forme(m.parPlace, a) +
+        (this.gamme ? dansLaTonalite(a, this.gamme) : 0) +
+        (precedent ? enchainement(precedent, a) : 0),
+    })).sort((a, b) => b.note - a.note);
+    const total = somme(notes.map((n) => Math.exp(n.note - notes[0].note)));
+    m.candidats = notes.slice(0, 2).map((n) => ({ accord: n.accord, certitude: Math.exp(n.note - notes[0].note) / total }));
+    return notes[0].accord;
+  }
+
+  // Part des notes jouées ces dernières secondes qui sont dans la gamme reconnue (0 à 1).
+  couverture() {
+    const total = somme(this.poids);
+    return this.gamme && total ? somme(notesDeLaGamme(this.gamme).map((pc) => this.poids[pc])) / total : 0;
   }
 
   // Probabilité (en log) que l'accord explique ces notes, d'après ce que jouent de vrais solistes sur chaque accord.

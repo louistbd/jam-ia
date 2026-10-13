@@ -104,6 +104,15 @@ for (const m of mesuresJouees) jouer(grille, m);
 jouer(grille, [[null, 1]]); // la mesure suivante commence : la dernière est figée
 const trouves = grille.mesures.slice(-4, -1).map((m) => nomAccord(m.accord));
 attendus.forEach((a, i) => verifier(trouves[i] === a, `mesure ${i + 1} : attendu ${a}, trouvé ${trouves[i]}`));
+// Certitude affichée en mode Seul : le premier choix est l'accord retenu, plus probable que le second.
+grille.mesures.slice(-4, -1).forEach((m, i) => {
+  const [premier, second] = m.candidats;
+  verifier(
+    nomAccord(premier?.accord ?? null) === attendus[i] && premier.certitude > second.certitude && premier.certitude + second.certitude <= 1,
+    `mesure ${i + 1} : ${nomAccord(premier?.accord ?? null)} sûr à ${Math.round(100 * premier?.certitude)} %, sinon ${nomAccord(second?.accord ?? null)}`,
+  );
+});
+verifier(grille.couverture() > 0.9, `${Math.round(100 * grille.couverture())} % des notes dans Do majeur`);
 
 // 4. Rôle des notes.
 verifier(fonctionDansAccord(65, { fondamentale: 2, type: 'm7' }) === 'tierce', 'Fa dans Rém7 = tierce');

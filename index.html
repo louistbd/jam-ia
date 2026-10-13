@@ -55,7 +55,7 @@
       .note-dehors { color: var(--rouge); }
 
       /* Choix du mode */
-      .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--carte); border: 1px solid var(--bord); border-radius: 16px; padding: 6px; }
+      .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: var(--carte); border: 1px solid var(--bord); border-radius: 16px; padding: 6px; }
       .modes button { border: 0; border-radius: 11px; padding: 12px; background: transparent; color: var(--doux); font-family: inherit; cursor: pointer; text-align: left; }
       .modes button strong { display: block; font-size: 1.05rem; color: var(--texte); }
       .modes button span { font-size: 0.85rem; }
@@ -144,6 +144,7 @@
       <section class="modes" role="group" aria-label="Mode">
         <button data-mode="jam" class="actif"><strong>Jam</strong><span>le groupe te suit</span></button>
         <button data-mode="grille"><strong>Grille</strong><span>tu joues sur une grille, pour t'entraîner</span></button>
+        <button data-mode="seul"><strong>Seul</strong><span>sans groupe : ce que l'appli comprend</span></button>
       </section>
 
       <section class="carte pulsation" aria-label="Pulsation">
@@ -179,6 +180,11 @@
         <div id="info-grille" class="aide"></div>
       </section>
 
+      <section id="reglages-seul" class="carte" hidden>
+        <label><input id="metronome" type="checkbox" checked /> Métronome discret</label>
+        <span class="aide">il dit à l'appli où commencent les mesures, pour lire un accord par mesure</span>
+      </section>
+
       <section class="carte">
         <span id="titre-grille" class="etiquette">Grille · l'accord du groupe, et en dessous celui que tu as joué</span>
         <div id="grille" class="grille"></div>
@@ -208,7 +214,7 @@
         </label>
       </section>
 
-      <section class="carte groupe" aria-label="Le groupe">
+      <section id="carte-groupe" class="carte groupe" aria-label="Le groupe">
         <span class="etiquette">Batteur</span>
         <div id="choix-batteur" class="segments" role="group" aria-label="Quel batteur">
           <button data-batteur="agent" class="actif">Agent</button><button data-batteur="classique">Classique</button>
