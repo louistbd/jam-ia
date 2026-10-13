@@ -56,8 +56,14 @@ type Reperes = { energie: number[]; densite: number[]; break: { energie: number;
 export type Coup = { pas: number; voix: number; nuance: number; decalage: number };
 
 const borne = (v: number) => Math.max(0, Math.min(1, v));
+// Ce que font les batteurs de 357 trios de la Jazz Trio Database (Cheston et al., MIT), mesuré sur les
+// coups de batterie : ils jouent un peu plus dans les 6e et 7e mesures d'une phrase de 8 et un peu moins
+// dans la 1re (écart à leur moyenne, en écarts types). Le lien avec ce que joue le pianiste y est très
+// faible (corrélation de +0,09 sur 8 mesures, nulle d'un temps à l'autre).
+const ELAN_DE_PHRASE = [-0.12, -0.08, 0.01, -0.06, -0.03, 0.11, 0.17, 0.01];
 
-// La tête du batteur, mesure par mesure. Pour l'instant, des règles de musicien ; elle sera entraînée à son tour.
+// La tête du batteur, mesure par mesure : des règles de musicien, ajustées sur ce que montrent les trios.
+// Elle apprendra vraiment l'écoute en jouant avec toi (sessions enregistrées).
 export class Tete {
   private reperes: Reperes;
   private tenue = 0; // 0 : ride, 1 : charleston
@@ -75,7 +81,7 @@ export class Tete {
     const cible = j.niveau === 'auto' ? j.intensite : [0, 0.15, 0.5, 0.9][j.niveau];
     // Plus de place quand le sax joue, des relances dans ses silences et juste après ses phrases.
     this.envie = borne(this.envie + (hasard() - 0.5) * 0.3 + (j.saxActif ? -0.05 : 0.08));
-    const densite = borne(0.25 * cible + 0.5 * this.envie + (j.finDePhrase ? 0.25 : 0));
+    const densite = borne(0.25 * cible + 0.5 * this.envie + (j.finDePhrase ? 0.25 : 0) + 0.4 * ELAN_DE_PHRASE[j.placeDansSection % 8]);
     // Une section entière au charleston de temps en temps quand c'est calme ; la ride sinon.
     if (j.placeDansSection === 0) this.tenue = cible < 0.35 && hasard() < 0.3 ? 1 : 0;
     const { energie: [e1, , e9], densite: [d1, , d9], break: b } = this.reperes;
