@@ -47,3 +47,15 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
 - Aucune décision musicale ne doit dépendre de l'affichage : requestAnimationFrame
   s'arrête quand la page est cachée. Exemple : « Nouvelle grille » se cale sur le
   dernier temps programmé par l'horloge, pas sur la mesure affichée.
+- Batteur-agent, niveaux : les couches de Virtuosity Drums sont très inégales (toms
+  20 dB au-dessus de la ride, sauts de 18 dB d'une couche à l'autre). Chaque couche
+  est ramenée à son niveau mesuré au chargement, puis placée sur une courbe de
+  nuance commune (batteur.ts, MIXAGE et COURBE). NIVEAU a été réglé par rendu hors
+  ligne pour sonner comme l'ancien batteur à « Moyen » : refaire la mesure si on
+  change de sons ou de modèle.
+- Batteur-agent, nuances : le réseau suit mal l'énergie demandée (il garde la nuance
+  de ce qu'il vient de jouer). La nuance d'ensemble est appliquée au moment de jouer.
+- Batteur-agent, dérive : en jouant seul, un réseau peut perdre un geste pour de bon
+  (le charleston au pied disparaissait). Remède : en faire une intention explicite
+  (« pied sur 2 et 4 ») et tirer à température 0,85. Vérifier sur plusieurs parties
+  (batteur.test.ts en joue six), jamais sur une seule.
