@@ -11,6 +11,7 @@ import type { Ecoute } from './ecoute';
 import { gammeDeLAccord } from './harmonie';
 import type { Journal } from './journal';
 import { Piano } from './piano';
+import { creerSalle } from './salle';
 
 // Équilibre de départ, mesuré : à volume égal, la ride sonne à peu près aussi fort que la contrebasse,
 // le piano un peu en dessous (les enregistrements de batterie sont beaucoup plus bas que les autres).
@@ -51,7 +52,11 @@ export class Groupe {
 
   static async creer(ctx: AudioContext, sortie: AudioNode, ecoute: Ecoute, conduite: Conduite) {
     const volumes = { batterie: ctx.createGain(), contrebasse: ctx.createGain(), piano: ctx.createGain() };
-    Object.values(volumes).forEach((v) => v.connect(sortie));
+    // Placement d'un trio vu du public : batterie un peu à gauche, contrebasse au milieu, piano à droite.
+    const salle = creerSalle(ctx, sortie);
+    salle.placer(volumes.batterie, -0.25, 0.6);
+    salle.placer(volumes.contrebasse, 0, 0.35);
+    salle.placer(volumes.piano, 0.35, 0.7);
     const musiciens = await Promise.all([
       Batterie.creer(ctx, volumes.batterie),
       Batteur.creer(ctx, volumes.batterie).catch((e) => {
