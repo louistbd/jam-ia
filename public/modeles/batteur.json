@@ -1,0 +1,135 @@
+{
+ "nom": "batteur",
+ "entrees": 422,
+ "memoire": 256,
+ "etages": 2,
+ "sorties": 396,
+ "tenseurs": [
+  {
+   "nom": "gru.weight_ih_l0",
+   "forme": [
+    768,
+    422
+   ]
+  },
+  {
+   "nom": "gru.weight_hh_l0",
+   "forme": [
+    768,
+    256
+   ]
+  },
+  {
+   "nom": "gru.bias_ih_l0",
+   "forme": [
+    768
+   ]
+  },
+  {
+   "nom": "gru.bias_hh_l0",
+   "forme": [
+    768
+   ]
+  },
+  {
+   "nom": "gru.weight_ih_l1",
+   "forme": [
+    768,
+    256
+   ]
+  },
+  {
+   "nom": "gru.weight_hh_l1",
+   "forme": [
+    768,
+    256
+   ]
+  },
+  {
+   "nom": "gru.bias_ih_l1",
+   "forme": [
+    768
+   ]
+  },
+  {
+   "nom": "gru.bias_hh_l1",
+   "forme": [
+    768
+   ]
+  },
+  {
+   "nom": "tete.weight",
+   "forme": [
+    396,
+    256
+   ]
+  },
+  {
+   "nom": "tete.bias",
+   "forme": [
+    396
+   ]
+  }
+ ],
+ "pas": 12,
+ "voix": [
+  "grosse caisse",
+  "caisse claire",
+  "cercle",
+  "charleston fermé",
+  "charleston pied",
+  "charleston ouvert",
+  "ride",
+  "cloche",
+  "crash",
+  "tom aigu",
+  "tom grave"
+ ],
+ "styles": [
+  "jazz",
+  "swing",
+  "binaire",
+  "funk",
+  "monde"
+ ],
+ "tenues": [
+  "ride",
+  "charleston",
+  "charleston ouvert",
+  "autre"
+ ],
+ "conditions": [
+  "temps dans la mesure ×4",
+  "tempo (bpm-120)/60",
+  "style ×5",
+  "énergie",
+  "densité",
+  "tenue ×4",
+  "break",
+  "pied sur 2 et 4",
+  "mesure dans la phrase de 8 ×8"
+ ],
+ "jazz": {
+  "energie": [
+   0.397,
+   0.524,
+   0.723
+  ],
+  "densite": [
+   0.0,
+   0.312,
+   0.562
+  ],
+  "break": {
+   "energie": 0.574,
+   "densite": 1.0
+  }
+ },
+ "donnees": "Groove MIDI Dataset (Google Magenta), CC BY 4.0 : magenta.tensorflow.org/datasets/groove",
+ "resultats": {
+  "coups justes (F1, test)": 0.534,
+  "dont jazz": 0.366,
+  "perte test": 10.897,
+  "époques": 19
+ }
+}

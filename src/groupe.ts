@@ -4,6 +4,7 @@
 //   ou s'il vient de finir une phrase.
 // - Conduite, à chaque mesure : l'accord à jouer (choisi d'après le sax, ou lu dans la grille).
 import { Batterie, type Intensite } from './batterie';
+import { Batteur } from './batteur';
 import { troncon, type Conduite } from './conduite';
 import { Contrebasse } from './contrebasse';
 import type { Ecoute } from './ecoute';
@@ -19,6 +20,8 @@ const SILENCE_DE_PHRASE = 0.35; // s sans note : le sax ne joue plus
 export class Groupe {
   conduite: Conduite;
   intensiteBatterie: Intensite | 'auto' = 'auto';
+  batteurAppris = true; // le batteur-agent ; sinon l'ancien batteur à règles, gardé en secours
+  readonly batteur: Batteur | null; // null si son réseau n'a pas pu être chargé
   private niveauAuto: Intensite = 1;
   private intensite = 0; // intensité du sax, lissée : elle monte vite et redescend lentement
   private mesuresCalmes = 4; // mesures de suite au niveau 1 : à partir de 4, la basse passe en two-feel
@@ -34,13 +37,13 @@ export class Groupe {
     ctx: AudioContext,
     ecoute: Ecoute,
     conduite: Conduite,
-    musiciens: [Batterie, Contrebasse, Piano],
+    musiciens: [Batterie, Batteur | null, Contrebasse, Piano],
     volumes: Record<Instrument, GainNode>,
   ) {
     this.ctx = ctx;
     this.ecoute = ecoute;
     this.conduite = conduite;
-    [this.batterie, this.contrebasse, this.piano] = musiciens;
+    [this.batterie, this.batteur, this.contrebasse, this.piano] = musiciens;
     this.volumes = volumes;
   }
 
@@ -49,6 +52,10 @@ export class Groupe {
     Object.values(volumes).forEach((v) => v.connect(sortie));
     const musiciens = await Promise.all([
       Batterie.creer(ctx, volumes.batterie),
+      Batteur.creer(ctx, volumes.batterie).catch((e) => {
+        console.error('Batteur-agent indisponible, ancien batteur à la place :', e);
+        return null;
+      }),
       Contrebasse.creer(ctx, volumes.contrebasse),
       Piano.creer(ctx, volumes.piano),
     ]);
@@ -79,7 +86,15 @@ export class Groupe {
     const c = this.conduite;
     c.preparer(n, heure);
     const decompte = c.decompte(mesure);
-    this.batterie.jouerTemps(n, heure, duree, { niveau, decompte, finDeSection: c.finDeSection(mesure), saxActif, finDePhrase });
+    const finDeSection = c.finDeSection(mesure);
+    if (this.batteurAppris && this.batteur) {
+      this.batteur.jouerTemps(n, heure, duree, {
+        decompte, niveau: this.intensiteBatterie, intensite, saxActif, finDePhrase, finDeSection,
+        placeDansSection: c.placeDansSection(mesure), bpm: 60 / duree,
+      });
+    } else {
+      this.batterie.jouerTemps(n, heure, duree, { niveau, decompte, finDeSection, saxActif, finDePhrase });
+    }
 
     const accord = c.accordAu(n);
     if (decompte || !accord) return;

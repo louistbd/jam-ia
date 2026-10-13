@@ -209,8 +209,13 @@
       </section>
 
       <section class="carte groupe" aria-label="Le groupe">
+        <span class="etiquette">Batteur</span>
+        <div id="choix-batteur" class="segments" role="group" aria-label="Quel batteur">
+          <button data-batteur="agent" class="actif">Agent</button><button data-batteur="classique">Classique</button>
+        </div>
+        <span id="aide-batteur" class="aide">appris sur 13,6 h de vrais batteurs</span>
         <span class="etiquette">Batterie</span>
-        <div class="segments" role="group" aria-label="Intensité de la batterie">
+        <div id="intensite-batterie" class="segments" role="group" aria-label="Intensité de la batterie">
           <button data-niveau="auto" class="actif">Auto</button><button data-niveau="1">Léger</button><button data-niveau="2">Moyen</button><button data-niveau="3">Fort</button>
         </div>
         <input id="volume-batterie" type="range" min="0" max="100" value="80" aria-label="Volume de la batterie" />

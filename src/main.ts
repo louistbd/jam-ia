@@ -14,7 +14,8 @@ const TONALITES_ECRITES = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const points = document.querySelectorAll<HTMLElement>('.point');
-const boutonsIntensite = document.querySelectorAll<HTMLButtonElement>('.segments button');
+const boutonsIntensite = document.querySelectorAll<HTMLButtonElement>('#intensite-batterie button');
+const boutonsBatteur = document.querySelectorAll<HTMLButtonElement>('#choix-batteur button');
 const boutonsMode = document.querySelectorAll<HTMLButtonElement>('.modes button');
 const tempo = $<HTMLInputElement>('tempo');
 const accel = $<HTMLInputElement>('accel');
@@ -34,6 +35,7 @@ let session: { horloge: Horloge; groupe: Groupe; sortie: GainNode } | null = nul
 let conduite: ConduiteJam | ConduiteGrille | null = null; // reste affichée après l'arrêt
 let bpm = 120;
 let intensite: Intensite | 'auto' = 'auto';
+let batteurAppris = true; // le batteur-agent, ou l'ancien batteur à règles
 let tempsProgrammes: { n: number; heure: number }[] = []; // pour allumer les points au bon moment
 let tempsEntendu = -1;
 let tempsProgramme = -1; // dernier temps confié aux musiciens (un peu en avance sur ce qu'on entend)
@@ -129,6 +131,14 @@ boutonsIntensite.forEach((bouton) => {
   };
 });
 
+boutonsBatteur.forEach((bouton) => {
+  bouton.onclick = () => {
+    batteurAppris = bouton.dataset.batteur === 'agent';
+    boutonsBatteur.forEach((b) => b.classList.toggle('actif', b === bouton));
+    if (session) session.groupe.batteurAppris = batteurAppris;
+  };
+});
+
 const volume = (musicien: (typeof MUSICIENS)[number]) => Number($<HTMLInputElement>(`volume-${musicien}`).value) / 100;
 for (const musicien of MUSICIENS) {
   $(`volume-${musicien}`).oninput = () => session?.groupe.reglerVolume(musicien, volume(musicien));
@@ -173,6 +183,8 @@ marche.onclick = async () => {
     sortie.connect(limiteur).connect(ctx.destination);
     const groupe = await Groupe.creer(ctx, sortie, ecoute, conduite);
     groupe.intensiteBatterie = intensite;
+    groupe.batteurAppris = batteurAppris;
+    if (!groupe.batteur) $('aide-batteur').textContent = 'agent indisponible : le batteur classique joue';
     for (const musicien of MUSICIENS) groupe.reglerVolume(musicien, volume(musicien));
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
       groupe.jouerTemps(n, heure, duree);
