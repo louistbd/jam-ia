@@ -56,7 +56,7 @@ const accelMesures = $<HTMLSelectElement>('accel-mesures');
 const styleGrille = $<HTMLSelectElement>('style-grille');
 const tonaliteGrille = $<HTMLSelectElement>('tonalite-grille');
 const marche = $<HTMLButtonElement>('marche');
-const MUSICIENS = ['batterie', 'contrebasse', 'piano'] as const; // ceux du groupe, chacun avec son volume
+const MUSICIENS = ['batterie', 'contrebasse', 'piano', 'trompette'] as const; // ceux du groupe, chacun avec son volume
 
 type Mode = 'jam' | 'grille' | 'seul';
 let mode: Mode = 'jam';
@@ -222,6 +222,10 @@ boutonsIntensite.forEach((bouton) => {
   };
 });
 
+$<HTMLSelectElement>('entree-trompette').onchange = (e) => {
+  if (session?.groupe) session.groupe.repondeur.entreeTrompette = Number((e.target as HTMLSelectElement).value);
+};
+
 const volume = (musicien: (typeof MUSICIENS)[number]) => Number($<HTMLInputElement>(`volume-${musicien}`).value) / 100;
 for (const musicien of MUSICIENS) {
   $(`volume-${musicien}`).oninput = () => session?.groupe?.reglerVolume(musicien, volume(musicien));
@@ -284,6 +288,7 @@ marche.onclick = async () => {
       groupe.intensiteBatterie = intensite;
       $('aide-batterie').textContent = groupe.batteur ? 'Batteur IA · installe le swing' : 'Le batteur IA n’a pas pu se charger : batteur de secours';
       for (const musicien of MUSICIENS) groupe.reglerVolume(musicien, volume(musicien));
+      groupe.repondeur.entreeTrompette = Number($<HTMLSelectElement>('entree-trompette').value);
       // Sur une grille, la contrebasse et le piano sont joués par le cerveau IA, s'il est là et entraîné.
       if (conduite instanceof ConduiteGrille) {
         const version = await groupe.brancherCerveau(conduite, bpm);
@@ -439,6 +444,7 @@ function afficher() {
   afficherMusicien('joue-batterie', session !== null && mode !== 'seul');
   afficherMusicien('joue-contrebasse', jouent.contrebasse);
   afficherMusicien('joue-piano', jouent.piano);
+  afficherMusicien('joue-trompette', session?.groupe?.repondeur.enJeu === 'trompette');
   $('joue-sax').classList.toggle('actif', ecoute?.note != null);
   const message = !session
     ? mode === 'jam'

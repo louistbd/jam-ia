@@ -11,18 +11,23 @@ import { Contrebasse } from './contrebasse';
 import type { Ecoute } from './ecoute';
 import { ACCORDS, gammeDeLAccord } from './harmonie';
 import type { Journal } from './journal';
-import { Piano } from './piano';
+import { ENREGISTREES as NOTES_DE_PIANO, Piano } from './piano';
+import { Repondeur, type Voix } from './reponse';
+import { Echantillonneur } from './echantillons';
 import { creerSalle } from './salle';
 
 // Équilibre de départ, mesuré : à volume égal, la ride sonne à peu près aussi fort que la contrebasse,
 // le piano un peu en dessous (les enregistrements de batterie sont beaucoup plus bas que les autres).
-const EQUILIBRE = { batterie: 2.5, contrebasse: 0.1, piano: 0.23 };
+const EQUILIBRE = { batterie: 2.5, contrebasse: 0.1, piano: 0.23, trompette: 0.12 };
+// Trompette avec sourdine harmon (VSCO 2 CE, CC0) : Si♭3 à La5, deux nuances (a : douce, b : forte).
+export const NOTES_DE_TROMPETTE = [58, 60, 63, 68, 70, 74, 77, 81];
 type Instrument = keyof typeof EQUILIBRE;
 const SILENCE_DE_PHRASE = 0.35; // s sans note : le sax ne joue plus
 
 export class Groupe {
   conduite: Conduite;
   intensiteBatterie: Intensite | 'auto' = 'auto';
+  repondeur!: Repondeur; // le piano, puis la trompette, qui répondent à tes phrases
   readonly batteur: Batteur | null; // le batteur-agent ; null si son réseau n'a pas pu être chargé (l'ancien batteur à règles joue)
   journal: Journal | null = null; // chaque temps y est noté : ce que le sax jouait, ce que le groupe a fait
   // Le cerveau (sur la carte graphique) : quand il est branché, il écrit la contrebasse et le piano ;
@@ -55,12 +60,13 @@ export class Groupe {
   }
 
   static async creer(ctx: AudioContext, sortie: AudioNode, ecoute: Ecoute, conduite: Conduite) {
-    const volumes = { batterie: ctx.createGain(), contrebasse: ctx.createGain(), piano: ctx.createGain() };
+    const volumes = { batterie: ctx.createGain(), contrebasse: ctx.createGain(), piano: ctx.createGain(), trompette: ctx.createGain() };
     // Placement d'un trio vu du public : batterie un peu à gauche, contrebasse au milieu, piano à droite.
     const salle = creerSalle(ctx, sortie);
     salle.placer(volumes.batterie, -0.25, 0.6);
     salle.placer(volumes.contrebasse, 0, 0.35);
     salle.placer(volumes.piano, 0.35, 0.7);
+    salle.placer(volumes.trompette, -0.45, 0.8); // la trompette devant, côté batterie
     const musiciens = await Promise.all([
       Batterie.creer(ctx, volumes.batterie),
       Batteur.creer(ctx, volumes.batterie).catch((e) => {
@@ -70,7 +76,18 @@ export class Groupe {
       Contrebasse.creer(ctx, volumes.contrebasse),
       Piano.creer(ctx, volumes.piano),
     ]);
-    return new Groupe(ctx, ecoute, conduite, musiciens, volumes);
+    const groupe = new Groupe(ctx, ecoute, conduite, musiciens, volumes);
+    // Les répondeurs : le piano toujours ; la trompette si ses sons sont là (public/trompette).
+    const voix: Voix[] = [{ nom: 'piano', sons: await Echantillonneur.creer(ctx, 'piano', NOTES_DE_PIANO), sortie: volumes.piano,
+      registre: [60, 91], idees: ['echo', 'contour', 'rythme', 'accords', 'espace'] }];
+    try {
+      voix.push({ nom: 'trompette', sons: await Echantillonneur.creer(ctx, 'trompette', NOTES_DE_TROMPETTE, ['a', 'b']),
+        sortie: volumes.trompette, registre: [58, 81], idees: ['echo', 'contour', 'rythme', 'espace'] });
+    } catch {
+      console.info('Pas de sons de trompette : le piano répond seul.');
+    }
+    groupe.repondeur = new Repondeur(voix);
+    return groupe;
   }
 
   // Branche le cerveau sur la grille (et sur celles qui la suivront) : il lit les accords dans la conduite.
@@ -146,12 +163,17 @@ export class Groupe {
       cerveau: this.cerveau && !this.cerveau.enPanne ? this.cerveau.version : undefined,
     });
     if (decompte || !accord) return;
+    const { contrebasse, piano } = c.jouent(mesure);
+    if (piano) {
+      this.repondeur.jouerTemps(n, heure, duree, {
+        saxActif, finDePhrase, accord, intensite, notes: this.ecoute.notesJouees, gamme: gammeDeLAccord(accord, c.gammeAu(n)),
+      });
+    }
     if (this.cerveau && !this.cerveau.enPanne) {
       this.cerveau.intensite = intensite;
       this.cerveau.jouerTemps(n - this.premierTemps, heure, duree);
       return;
     }
-    const { contrebasse, piano } = c.jouent(mesure);
     const accordAu = (k: number) => c.accordAu(k);
     if (contrebasse) {
       this.contrebasse.jouerTemps({
@@ -164,7 +186,7 @@ export class Groupe {
     }
     if (piano) {
       this.piano.jouerTemps({
-        n, heure, duree, accordAu, intensite, saxActif,
+        n, heure, duree, accordAu, intensite, saxActif: saxActif || this.repondeur.enJeu !== null, // il s'efface pendant les réponses
         gammeAu: (k) => gammeDeLAccord(c.accordAu(k) ?? accord, c.gammeAu(k)),
       });
     }
