@@ -148,6 +148,12 @@ export class Groupe {
     }
 
     const accord = c.accordAu(n);
+    const { contrebasse, piano } = c.jouent(mesure);
+    if (!decompte && accord && piano) {
+      this.repondeur.jouerTemps(n, heure, duree, {
+        saxActif, finDePhrase, accord, intensite, notes: this.ecoute.notesJouees, gamme: gammeDeLAccord(accord, c.gammeAu(n)),
+      });
+    }
     const arrondi = (v: number) => Math.round(v * 1000) / 1000;
     this.journal?.temps({
       n, heure: arrondi(heure), bpm: arrondi(60 / duree), decompte, place: placeDansSection, finDeSection,
@@ -161,14 +167,9 @@ export class Groupe {
         : 'classique',
       reglage: this.intensiteBatterie,
       cerveau: this.cerveau && !this.cerveau.enPanne ? this.cerveau.version : undefined,
+      reponse: this.repondeur.enJeu ?? undefined,
     });
     if (decompte || !accord) return;
-    const { contrebasse, piano } = c.jouent(mesure);
-    if (piano) {
-      this.repondeur.jouerTemps(n, heure, duree, {
-        saxActif, finDePhrase, accord, intensite, notes: this.ecoute.notesJouees, gamme: gammeDeLAccord(accord, c.gammeAu(n)),
-      });
-    }
     if (this.cerveau && !this.cerveau.enPanne) {
       this.cerveau.intensite = intensite;
       this.cerveau.jouerTemps(n - this.premierTemps, heure, duree);
