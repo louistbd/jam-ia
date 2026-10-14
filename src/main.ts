@@ -16,6 +16,36 @@ const TEMPO_MAX = 240;
 const TONALITES_ECRITES = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const activer = (boutons: NodeListOf<HTMLButtonElement>, choix: HTMLButtonElement) => boutons.forEach((b) => {
+  b.classList.toggle('actif', b === choix);
+  b.setAttribute('aria-pressed', String(b === choix));
+});
+
+// Les réglages restent à portée de main sans prendre la place de la musique.
+document.querySelectorAll<HTMLButtonElement>('[data-dialogue]').forEach((b) => {
+  b.onclick = () => $<HTMLDialogElement>(b.dataset.dialogue!).showModal();
+});
+document.querySelectorAll<HTMLButtonElement>('[data-fermer]').forEach((b) => {
+  b.onclick = () => b.closest('dialog')!.close();
+});
+document.querySelectorAll('dialog').forEach((dialogue) => {
+  dialogue.onclick = (e) => {
+    if (e.target !== dialogue) return;
+    const r = dialogue.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialogue.close();
+  };
+});
+
+function afficherCurseur(curseur: HTMLInputElement) {
+  curseur.style.setProperty('--progression', `${100 * (Number(curseur.value) - Number(curseur.min)) / (Number(curseur.max) - Number(curseur.min))}%`);
+  const valeur = curseur.nextElementSibling;
+  if (valeur instanceof HTMLOutputElement) valeur.value = `${curseur.value} %`;
+}
+document.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((curseur) => {
+  afficherCurseur(curseur);
+  curseur.addEventListener('input', () => afficherCurseur(curseur));
+});
+
 const points = document.querySelectorAll<HTMLElement>('.point');
 const boutonsIntensite = document.querySelectorAll<HTMLButtonElement>('#intensite-batterie button');
 const boutonsBatteur = document.querySelectorAll<HTMLButtonElement>('#choix-batteur button');
@@ -24,10 +54,10 @@ let avecCerveau = false; // le groupe joué par le cerveau (modèle de Stanford)
 boutonsGroupe.forEach((bouton) => {
   bouton.onclick = () => {
     avecCerveau = bouton.dataset.groupe === 'cerveau';
-    boutonsGroupe.forEach((b) => b.classList.toggle('actif', b === bouton));
+    activer(boutonsGroupe, bouton);
     $('aide-groupe').textContent = avecCerveau
-      ? 'Cerveau IA : pris en compte au prochain démarrage, en mode Grille (tempo fixe pendant le morceau)'
-      : 'Cerveau IA : le modèle de Stanford sur ta carte graphique, en mode Grille';
+      ? 'Le cerveau IA jouera au prochain démarrage en mode Grille. Le tempo restera fixe.'
+      : 'Le groupe accompagne votre jeu avec ses règles musicales.';
   };
 });
 const boutonsMode = document.querySelectorAll<HTMLButtonElement>('.modes button');
@@ -63,6 +93,7 @@ function changerTempo(v: number) {
   if (tempoFixe && session) return;
   bpm = Math.round(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, v)));
   tempo.value = String(bpm);
+  afficherCurseur(tempo);
   $('bpm').textContent = String(bpm);
   if (session) session.horloge.bpm = bpm; // pris en compte dès le temps suivant
   if (ecoute) ecoute.dureeMesure = 240 / bpm;
@@ -142,12 +173,13 @@ tonaliteGrille.onchange = nouvelleGrille;
 boutonsMode.forEach((bouton) => {
   bouton.onclick = () => {
     mode = bouton.dataset.mode as Mode;
-    boutonsMode.forEach((b) => b.classList.toggle('actif', b === bouton));
+    activer(boutonsMode, bouton);
+    document.body.dataset.jeu = mode;
     $('reglages-grille').hidden = mode !== 'grille';
     $('reglages-seul').hidden = mode !== 'seul';
     $('carte-groupe').hidden = mode === 'seul';
-    $('aide-contrebasse').textContent = mode === 'grille' ? 'joue la grille dès la fin du décompte' : 'entre quand ta gamme est stable';
-    $('aide-piano').textContent = mode === 'grille' ? 'en même temps que la contrebasse' : 'entre deux mesures après';
+    $('aide-contrebasse').textContent = mode === 'grille' ? 'Entre après le décompte' : 'Entre quand la tonalité est stable';
+    $('aide-piano').textContent = mode === 'grille' ? 'Entre après le décompte' : 'Entre deux mesures après';
     if (mode === 'grille' && !grille) nouvelleGrille();
     conduite = null;
   };
@@ -189,6 +221,7 @@ document.querySelectorAll<HTMLButtonElement>('.assistant .suggestions button').f
   };
 });
 $('cest-parti').onclick = () => {
+  $<HTMLDialogElement>('morceau').close();
   $('cest-parti').hidden = true;
   if (!session) marche.click();
 };
@@ -199,7 +232,7 @@ boutonsIntensite.forEach((bouton) => {
   bouton.onclick = () => {
     const niveau = bouton.dataset.niveau!;
     intensite = niveau === 'auto' ? 'auto' : (Number(niveau) as Intensite);
-    boutonsIntensite.forEach((b) => b.classList.toggle('actif', b === bouton));
+    activer(boutonsIntensite, bouton);
     if (session?.groupe) session.groupe.intensiteBatterie = intensite;
   };
 });
@@ -207,7 +240,7 @@ boutonsIntensite.forEach((bouton) => {
 boutonsBatteur.forEach((bouton) => {
   bouton.onclick = () => {
     batteurAppris = bouton.dataset.batteur === 'agent';
-    boutonsBatteur.forEach((b) => b.classList.toggle('actif', b === bouton));
+    activer(boutonsBatteur, bouton);
     if (session?.groupe) session.groupe.batteurAppris = batteurAppris;
   };
 });
@@ -314,11 +347,13 @@ marche.onclick = async () => {
   boutonsMode.forEach((b) => (b.disabled = session !== null));
 };
 
-// Clavier : Espace pour démarrer/arrêter, flèches pour le tempo.
-document.addEventListener('click', (e) => (e.target as HTMLElement).closest('button')?.blur());
+// Les commandes de jeu laissent les champs et les dialogues utiliser leur clavier.
+document.addEventListener('click', (e) => {
+  if (e.detail > 0 && e.target instanceof Element) (e.target.closest('button') as HTMLButtonElement | null)?.blur();
+});
 document.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLSelectElement) return;
-  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return; // on écrit à l'assistant
+  if (document.querySelector('dialog[open]') || e.repeat) return;
+  if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
   if (e.code === 'Space') {
     e.preventDefault();
     marche.click();
@@ -332,7 +367,15 @@ document.addEventListener('keydown', (e) => {
 
 const TYPES_AFFICHES: Record<string, string> = { dorien: 'dorien (modal)' };
 const nomsAccords = (accords: Accord[], gamme: Gamme | null) =>
-  accords.map((a) => nomAccord(a, gamme)).join(accords.length > 1 ? ' · ' : '');
+  accords.map((a) => `<span>${nomAccord(a, gamme)}</span>`).join('');
+
+function afficherMusicien(id: string, joue: boolean) {
+  const musicien = $(id);
+  musicien.classList.toggle('actif', joue);
+  const texte = joue ? 'En jeu' : 'En attente';
+  if (musicien.textContent !== texte) musicien.textContent = texte;
+  musicien.setAttribute('aria-label', texte);
+}
 
 // couverture : part de tes notes récentes qui sont dans la gamme (null quand la gamme vient de la grille).
 function afficherGamme(gamme: Gamme | null, titre: string, couverture: number | null) {
@@ -340,8 +383,8 @@ function afficherGamme(gamme: Gamme | null, titre: string, couverture: number | 
   $('tonalite').textContent = gamme ? nomGamme(gamme) : '–';
   $('couleur').textContent = gamme ? (TYPES_AFFICHES[gamme.type] ?? gamme.type) : '';
   $('tonalite').classList.toggle('muet', !gamme);
-  const part = couverture === null ? '' : ` · <strong>${Math.round(100 * couverture)} %</strong> de tes notes dedans`;
-  $('armure').innerHTML = gamme ? `Armure : <strong>${texteArmure(armure(gamme))}</strong>${part}` : 'Joue quelques phrases…';
+  const part = couverture === null ? '' : ` · <strong>${Math.round(100 * couverture)} %</strong> de vos notes`;
+  $('armure').innerHTML = gamme ? `Armure : <strong>${texteArmure(armure(gamme))}</strong>${part}` : 'Jouez quelques phrases…';
   $('notes-gamme').innerHTML = gamme ? notesGamme(gamme).map((n) => `<span>${n}</span>`).join('') : '';
 }
 
@@ -359,7 +402,7 @@ function afficherGrille(e: Ecoute | null) {
     });
   } else if (mode === 'seul') {
     // Seul : les 16 dernières mesures, l'accord entendu en grand, sa certitude et le deuxième choix en dessous.
-    $('titre-grille').textContent = "Ce que l'appli entend · l'accord de chaque mesure, avec sa certitude";
+    $('titre-grille').textContent = 'Vos accords · les 16 dernières mesures';
     const gamme = e?.harmonie.gamme ?? null;
     const mesures = (e?.harmonie.mesures ?? []).slice(-16);
     for (let i = 0; i < 16; i++) {
@@ -374,7 +417,7 @@ function afficherGrille(e: Ecoute | null) {
   } else {
     // Jam : les 8 dernières mesures, l'accord du groupe en grand et celui que tu as joué en dessous ;
     // la mesure suivante en pointillé dès que le groupe l'a choisie.
-    $('titre-grille').textContent = "Grille · l'accord du groupe, et en dessous celui que tu as joué";
+    $('titre-grille').textContent = 'Le fil de la session · accords du groupe';
     const jam = conduite instanceof ConduiteJam ? conduite : null;
     const gamme = e?.harmonie.gamme ?? null;
     const mesures = (e?.harmonie.mesures ?? []).slice(-7).map((m) => ({ numero: m.numero, toi: m.accord }));
@@ -393,6 +436,8 @@ function afficherGrille(e: Ecoute | null) {
     }
   }
   $('grille').innerHTML = cases.join('');
+  $('grille').style.setProperty('--lignes-grille', String(Math.ceil(cases.length / (mode === 'jam' ? 4 : 8))));
+  $('grille').classList.toggle('grille-compacte', cases.length > 32);
 }
 
 function afficher() {
@@ -407,33 +452,38 @@ function afficher() {
   const enDecompte = session !== null && conduite?.decompte(mesureEntendue());
   const pos = conduite instanceof ConduiteGrille && session ? conduite.position(mesureEntendue()) : null;
   $('mesure').textContent = !session || tempsEntendu < 0 ? '–' : enDecompte ? 'Décompte' : String(pos ? pos.mesure + 1 : mesureEntendue());
+  $('etat-session').textContent = marche.disabled ? 'Chargement des instruments…' : session ? enDecompte ? 'Décompte' : 'Session en cours' : 'Prêt à jouer';
+  $('etat-session').classList.toggle('actif', session !== null);
 
   // Qui joue, et ce que le groupe attend.
   const jouent = session && conduite && !enDecompte ? conduite.jouent(mesureEntendue()) : { contrebasse: false, piano: false };
-  $('joue-batterie').classList.toggle('actif', session !== null && mode !== 'seul');
-  $('joue-contrebasse').classList.toggle('actif', jouent.contrebasse);
-  $('joue-piano').classList.toggle('actif', jouent.piano);
+  afficherMusicien('joue-batterie', session !== null && mode !== 'seul');
+  afficherMusicien('joue-contrebasse', jouent.contrebasse);
+  afficherMusicien('joue-piano', jouent.piano);
   $('joue-sax').classList.toggle('actif', ecoute?.note != null);
-  $('etat-groupe').textContent = !session
-    ? ''
+  const message = !session
+    ? mode === 'jam'
+      ? 'La batterie commence seule. Jouez : le groupe vous rejoint.'
+      : mode === 'grille' ? 'Une mesure de décompte, puis le groupe entre.' : 'Démarrez et jouez : vos accords apparaissent mesure par mesure.'
     : enDecompte
-      ? 'Décompte : la grille commence à la mesure suivante.'
+      ? 'Un, deux, trois, quatre… La grille commence à la mesure suivante.'
       : mode === 'seul'
         ? ecoute?.harmonie.gamme
-          ? "Personne ne joue : l'appli t'écoute et note l'accord de chaque mesure."
-          : "Joue quelques phrases : l'appli cherche ta tonalité."
+          ? 'Votre jeu, mesure par mesure. Écoutez, explorez.'
+          : 'Jouez quelques phrases pour trouver votre tonalité.'
       : mode === 'jam' && !jouent.piano
         ? ecoute?.harmonie.gamme
-          ? 'Gamme reconnue : la contrebasse entre, le piano la suit deux mesures après.'
-          : 'Joue quelques phrases : la contrebasse et le piano entrent dès que le groupe a reconnu ta gamme.'
-        : '';
+          ? 'Tonalité reconnue. La contrebasse entre, puis le piano.'
+          : 'À vous de jouer. La contrebasse et le piano cherchent votre tonalité.'
+        : 'Le groupe vous accompagne. À vous de jouer.';
+  if ($('etat-groupe').textContent !== message) $('etat-groupe').textContent = message;
 
   const e = ecoute;
   const grilleVue = conduite instanceof ConduiteGrille ? (pos?.grille ?? conduite.grille) : grille;
   const gamme = mode === 'grille' ? (grilleVue?.gamme ?? null) : (e?.harmonie.gamme ?? null);
   afficherGamme(
     gamme,
-    mode === 'grille' ? 'Tonalité de la grille (écrite pour ton instrument)' : 'Ta gamme (écrite pour ton instrument)',
+    mode === 'grille' ? 'Tonalité de la grille · notes écrites' : 'Votre tonalité · notes écrites',
     mode === 'grille' || !e ? null : e.harmonie.couverture(),
   );
   afficherGrille(e);
