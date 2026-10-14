@@ -80,7 +80,7 @@ function changerTempo(v: number) {
   tempo.value = String(bpm);
   afficherCurseur(tempo);
   $('bpm').textContent = String(bpm);
-  if (session) session.horloge.bpm = bpm; // pris en compte dès le temps suivant
+  if (session) session.horloge.regler(bpm); // pris en compte dès le temps suivant
   if (ecoute) ecoute.dureeMesure = 240 / bpm;
 }
 
@@ -303,6 +303,8 @@ marche.onclick = async () => {
     if (groupe) groupe.journal = journal;
     const metronome = $<HTMLInputElement>('metronome');
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
+      // Le groupe suit ton tempo, sauf quand tu travailles l'accélération (le tempo est alors imposé).
+      horloge.attaques = groupe && !accel.checked ? ecoute!.notesJouees : null;
       if (groupe) groupe.jouerTemps(n, heure, duree);
       else {
         if (n % 4 === 0) harmonie.nouvelleMesure(Math.floor(n / 4) + 1, heure);
@@ -430,6 +432,7 @@ function afficher() {
   $('mesure').textContent = !session || tempsEntendu < 0 ? '–' : enDecompte ? 'Décompte' : String(pos ? pos.mesure + 1 : mesureEntendue());
   $('etat-session').textContent = marche.disabled ? 'Chargement des instruments…' : session ? enDecompte ? 'Décompte' : 'Session en cours' : 'Prêt à jouer';
   $('etat-session').classList.toggle('actif', session !== null);
+  if (session) $('bpm').textContent = String(Math.round(session.horloge.bpm)); // le tempo du groupe, qui te suit
 
   // Qui joue, et ce que le groupe attend.
   const jouent = session && conduite && !enDecompte ? conduite.jouent(mesureEntendue()) : { contrebasse: false, piano: false };
