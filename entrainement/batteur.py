@@ -15,7 +15,6 @@ dans l'appli, c'est la « tête » du batteur qui la choisit, mesure après mesu
 import csv
 import json
 import math
-import os
 import sys
 import time
 from pathlib import Path
@@ -25,9 +24,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from reseau import APPLI, Agent, exporter
+from reseau import APPLI, DONNEES, Agent, exporter
 
-DONNEES = Path(os.environ.get("JAMIA_DONNEES", Path(os.environ.get("LOCALAPPDATA", Path.home())) / "jam-ia" / "donnees"))
 GROOVE = DONNEES / "groove" / "groove"  # groove-v1.0.0-midionly.zip, décompressé dans donnees/groove
 
 PAS = 12  # pas par temps : triolets (0, 4, 8) et doubles croches (0, 3, 6, 9)

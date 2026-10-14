@@ -23,11 +23,6 @@ const SONS: Record<string, string[][]> = {
   'tom grave': [['oh_ltom_center_vl3'], ['oh_ltom_center_vl7'], ['oh_ltom_center_vl11'], ['oh_ltom_center_vl15']],
 };
 export const CERCLE = 2, FERME = 3, PIED = 4, OUVERT = 5, RIDE = 6; // places dans la liste des voix
-// Notes de batterie General MIDI → voix (même ordre que l'entraînement).
-const GM: Record<number, number> = {
-  35: 0, 36: 0, 38: 1, 40: 1, 37: 2, 42: 3, 44: 4, 46: 5, 51: 6, 59: 6, 53: 7,
-  49: 8, 52: 8, 55: 8, 57: 8, 48: 9, 50: 9, 47: 9, 45: 10, 43: 10, 41: 10,
-};
 // Audace du tirage : en dessous de 1, le batteur s'en tient à ce qu'il juge le plus probable.
 // Mesuré avec src/batteur.test.ts : à 0,7, il lui arrive d'oublier son pied de charleston pour de bon.
 export const TEMPERATURE = 0.85;
@@ -202,12 +197,6 @@ export class Batteur {
       .sort((a, b) => a.t - b.t)
       .forEach((c) => this.frapper(c.voix, c.t, c.nuance * dynamique));
     return coups;
-  }
-
-  // Un coup écrit par le cerveau du groupe, en note de batterie General MIDI (36 grosse caisse, 51 ride…).
-  frapperGM(note: number, t: number, nuance: number) {
-    const voix = GM[note];
-    if (voix !== undefined) this.frapper(voix, t, nuance);
   }
 
   // La nuance (au-delà de 1 : plus fort que tout ce qu'il a joué) choisit la couche (le timbre : un coup

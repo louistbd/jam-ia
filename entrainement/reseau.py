@@ -9,6 +9,7 @@ dans l'ordre de la fiche).
 """
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,9 @@ import torch
 from torch import nn
 
 APPLI = Path(__file__).resolve().parent.parent
+# Ce qui est gros vit hors de OneDrive : données téléchargées, modèles entraînés, essais à écouter.
+JAMIA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "jam-ia"
+DONNEES = Path(os.environ.get("JAMIA_DONNEES", JAMIA / "donnees"))
 
 
 class Agent(nn.Module):

@@ -1,22 +1,39 @@
 # Carnet de bord
 
 Ce carnet dit où en est le projet, comment il est rangé, et ce que vaut chaque version de nos IA.
-On y ajoute une ligne à chaque étape franchie et à chaque nouvelle version.
+On y ajoute une ligne à chaque étape franchie et à chaque nouvelle version (l'atelier ajoute lui-même
+les versions qu'il entraîne).
+
+## Entraîner le cerveau
+
+Double-clique sur `entrainer.bat`, ferme l'appli avant, et laisse l'ordinateur branché.
+Ta carte graphique travaille seule, quelques heures au plus (3 h 30 mesurées). Tu peux fermer la fenêtre à tout
+moment : relancé, l'entraînement reprend où il en était. À la fin, la nouvelle version (v1, v2…) s'ajoute
+au tableau des versions ci-dessous, avec son bulletin et un extrait à écouter, et l'appli la prend au prochain
+lancement de `lancer.bat`.
 
 ## Comment le projet est rangé
 
 | Bloc | Ce qu'il fait | Où |
 | --- | --- | --- |
-| L'usine à données | Transforme des enregistrements en exemples d'entraînement : séparer les instruments, transcrire en notes, caler sur le tempo, trier. | `usine/` (créé à l'étape 2) |
-| L'atelier d'entraînement | Fait apprendre les IA sur la carte graphique, puis note chaque version. | `entrainement/` |
+| L'usine à données | Transforme des enregistrements en exemples d'entraînement : qui joue quoi, sur quels accords, avec quel soliste. | `entrainement/usine.py` |
+| L'atelier d'entraînement | Fait apprendre le cerveau sur la carte graphique, le note sur des morceaux qu'il n'a jamais entendus, publie chaque version. | `entrainement/atelier.py` |
+| Le cerveau en direct | Le cerveau qui joue avec toi : il écrit la contrebasse et le piano, mesure après mesure. | `entrainement/serveur.py`, `direct.py`, `moteur.py` |
+| La langue du cerveau | La façon d'écrire la musique pour le cerveau, la même à l'entraînement et en direct. | `entrainement/langage.py` |
 | L'appli | Ce que tu ouvres dans Firefox : l'écoute du sax, le groupe, l'interface. | `src/`, `public/`, `index.html` |
 
-Une exception : le « cerveau » de l'appli (le modèle de Stanford qui joue en direct) tourne en Python sur la
-carte graphique. Ses fichiers (`serveur.py`, `direct.py`, `moteur.py`) sont donc dans `entrainement/`,
-à côté de l'IA qu'ils font jouer. `lancer.bat` le démarre avec l'appli.
+Le batteur IA a son propre entraînement (`entrainement/batteur.py`) et joue dans l'appli (`src/batteur.ts`).
 
-Les gros fichiers (données, environnement Python, enregistrements, sessions) vivent hors de OneDrive,
-dans `%LOCALAPPDATA%\jam-ia`.
+Les gros fichiers (données, environnement Python, modèles entraînés, essais à écouter, sessions) vivent hors
+de OneDrive, dans `%LOCALAPPDATA%\jam-ia`.
+
+## Qui joue quoi
+
+| Mode | Batterie | Contrebasse et piano |
+| --- | --- | --- |
+| Sur une grille | Batteur IA | Cerveau IA (dès qu'une version est entraînée ; sinon des règles de secours) |
+| Jam libre | Batteur IA | Des règles qui suivent ton sax : le cerveau a besoin d'une grille pour l'instant |
+| En solo | Personne | Personne |
 
 ## À qui appartient l'IA
 
@@ -24,9 +41,9 @@ dans `%LOCALAPPDATA%\jam-ia`.
   de le modifier, de le réentraîner et de garder le résultat pour nous. La seule obligation est de citer
   Stanford et de joindre sa licence si un jour on distribue le modèle.
 - Ce qu'on entraîne nous-mêmes (les nouveaux poids, l'usine, les réglages) est à nous.
-- Ce qu'il a appris des disques reste pour un usage personnel : les enregistrements sont protégés.
-  Pour une version qu'on vendrait ou qu'on partagerait, il faudra des données sous licence (voie 2)
-  ou enregistrées par nous (voie 3).
+- Les données : la Jazz Trio Database (Cheston et coll., 2024 ; annotations libres, licence MIT, pour la
+  recherche et l'enseignement) et la Weimar Jazz Database (Jazzomat, licence ODbL 1.0). Pour une version
+  qu'on vendrait, il faudra relire ces licences, ou des données enregistrées par nous.
 
 ## Les versions de nos IA
 
@@ -34,24 +51,26 @@ dans `%LOCALAPPDATA%\jam-ia`.
 | --- | --- | --- | --- | --- |
 | 13/10/2026 | Batteur | v1 | Groove MIDI (Google, CC BY 4.0), 13,6 h, 10 batteurs | Réseau GRU, 1 million de poids. Plus vivant que les règles, mais encore « pas réaliste » à ton oreille. |
 | 13/10/2026 | Cerveau du trio | v0 | Rien de notre côté : le modèle de Stanford tel quel (Lakh MIDI, toutes musiques) | 70 à 77 % des notes dans l'accord, mais il recopie ses deux mesures d'intro. Une mesure écrite en 0,3 s. |
+| 14/10/2026 | Cerveau (contrebasse et piano) | v0, examen de départ | Rien : le modèle de Stanford, examiné sur 453 extraits de trios et 55 de solos qu'il ne connaît pas | Il devine la note exacte du pianiste 18 % du temps, celle du bassiste 36 % ; le moment exact (à 30 ms près) 56 % et 78 %. C'est la note à battre. |
 
 La contrebasse et le piano « Règles » ne sont pas des IA : ils suivent des règles écrites à la main.
 
-## Où on en est (voie 1, plan détaillé dans le document « Plan des musiciens-agents »)
+## Où on en est
+
+Tu n'avais pas de disques : on est parti des enregistrements gratuits déjà sur l'ordi, où des chercheurs ont
+déjà séparé les instruments et relevé les notes (étapes 2 à 4 du plan de départ).
 
 | Étape | État |
 | --- | --- |
 | 0. Carnet de bord | Fait le 14/10/2026 |
-| 1. Choisir les disques | En attente de ta liste |
-| 2. Séparer les instruments | À faire |
-| 3. Transcrire en notes | À faire |
-| 4. Caler sur le tempo | À faire |
-| 5. Contrôle qualité | À faire |
-| 6. Spécialiser l'IA | À faire |
-| 7. Juger à l'oreille | À faire |
-| 8. La brancher pour de bon (et suivre ton tempo) | À faire |
+| 1. Choisir les données | Fait le 14/10 : 1 294 extraits de trios (Jazz Trio Database) et 456 solos (Weimar Jazz Database) |
+| 2 à 4. Séparer, transcrire, caler sur le tempo | Déjà fait par les chercheurs qui ont publié ces données |
+| 5. Contrôle qualité | Fait le 14/10 : 90 trios en 3/4 et 250 solos à la ligne de basse peu crédible écartés. Restent 41 h de piano et 5,5 h de contrebasse |
+| 6. Spécialiser l'IA | Prêt : à lancer avec `entrainer.bat` (essai de 12 pas réussi le 14/10) |
+| 7. Juger à l'oreille | À faire, après ta première version |
+| 8. La brancher pour de bon | Fait le 14/10 : sur une grille, le cerveau joue contrebasse et piano, le batteur IA la batterie, et tout suit les changements de tempo. Reste : suivre TON tempo quand tu accélères ou ralentis |
 | 9. Apprendre avec toi | À faire |
 
 ## Ce qu'on a appris en chemin
 
-Les problèmes audio résolus sont notés dans `CLAUDE.md`, rubrique « Leçons apprises ».
+Les problèmes résolus sont notés dans `CLAUDE.md`, rubrique « Leçons apprises ».

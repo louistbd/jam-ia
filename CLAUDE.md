@@ -65,3 +65,11 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   (le charleston au pied disparaissait). Remède : en faire une intention explicite
   (« pied sur 2 et 4 ») et tirer à température 0,85. Vérifier sur plusieurs parties
   (batteur.test.ts en joue six), jamais sur une seule.
+- Cerveau, entraînement sur la RTX 4050 (6 Go) : au-delà de la mémoire de la carte, Windows déborde sur
+  la mémoire de l'ordinateur sans aucune erreur, et tout devient trois fois plus lent. Lire 2 exemples à
+  la fois (atelier.py) : 4 Go, 3,5 s par pas de 32 exemples. Mesurer avec `atelier.py --essai`.
+- Cerveau, langue : l'entraînement et le direct doivent écrire le flux exactement pareil (langage.py).
+  Le soliste n'est montré qu'avec trois mesures de retard, comme en direct où chaque mesure est demandée
+  deux mesures à l'avance ; sinon le cerveau croit que tu te tais et remplit.
+- Cerveau, silences : un musicien qui a choisi de se taire relit son silence et s'y enferme (le piano de
+  la v0 ne jouait plus jamais). Muet depuis une mesure, il n'a plus le droit de se taire (serveur.py).

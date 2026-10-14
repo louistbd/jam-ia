@@ -6,11 +6,10 @@
 import { Batterie, type Intensite } from './batterie';
 import { Batteur, type Coup } from './batteur';
 import { Cerveau } from './cerveau';
-import type { Grille } from './grilles';
-import { troncon, type Conduite } from './conduite';
+import { troncon, type Conduite, type ConduiteGrille } from './conduite';
 import { Contrebasse } from './contrebasse';
 import type { Ecoute } from './ecoute';
-import { gammeDeLAccord } from './harmonie';
+import { ACCORDS, gammeDeLAccord } from './harmonie';
 import type { Journal } from './journal';
 import { Piano } from './piano';
 import { creerSalle } from './salle';
@@ -24,13 +23,12 @@ const SILENCE_DE_PHRASE = 0.35; // s sans note : le sax ne joue plus
 export class Groupe {
   conduite: Conduite;
   intensiteBatterie: Intensite | 'auto' = 'auto';
-  batteurAppris = true; // le batteur-agent ; sinon l'ancien batteur à règles, gardé en secours
-  readonly batteur: Batteur | null; // null si son réseau n'a pas pu être chargé
+  readonly batteur: Batteur | null; // le batteur-agent ; null si son réseau n'a pas pu être chargé (l'ancien batteur à règles joue)
   journal: Journal | null = null; // chaque temps y est noté : ce que le sax jouait, ce que le groupe a fait
-  // Le cerveau (modèle de Stanford sur la carte graphique) : quand il est branché, c'est lui qui écrit
-  // ce que jouent les trois musiciens ; debutGrille : la mesure (de la session) où commence la grille.
+  // Le cerveau (sur la carte graphique) : quand il est branché, il écrit la contrebasse et le piano ;
+  // premierTemps : le temps (de la session) où commence la grille.
   private cerveau: Cerveau | null = null;
-  private debutGrille = 0;
+  private premierTemps = 0;
   private niveauAuto: Intensite = 1;
   private intensite = 0; // intensité du sax, lissée : elle monte vite et redescend lentement
   private mesuresCalmes = 4; // mesures de suite au niveau 1 : à partir de 4, la basse passe en two-feel
@@ -75,16 +73,22 @@ export class Groupe {
     return new Groupe(ctx, ecoute, conduite, musiciens, volumes);
   }
 
-  // Branche le cerveau sur une grille ; rend false s'il ne répond pas (lancer.bat le démarre).
-  async brancherCerveau(grille: Grille, tempo: number, debutGrille: number) {
-    if (!this.batteur) return false;
+  // Branche le cerveau sur la grille (et sur celles qui la suivront) : il lit les accords dans la conduite.
+  // Rend sa version ; 'v0' s'il n'a pas encore été entraîné, null s'il ne répond pas (lancer.bat le démarre).
+  // Sans lui, la contrebasse et le piano jouent avec leurs règles.
+  async brancherCerveau(conduite: ConduiteGrille, tempo: number) {
+    const premiere = conduite.debut; // mesure de la session où commence la grille
+    const accords = (k: number) => {
+      const p = conduite.position(premiere + k);
+      return p ? p.grille.mesures[p.mesure].map((a) => ACCORDS[a.type].notes.map((n) => (a.fondamentale + n) % 12)) : [];
+    };
     try {
-      this.cerveau = await Cerveau.creer(this.ctx, this.volumes, this.batteur, grille, tempo, this.ecoute.notesJouees);
-      this.debutGrille = debutGrille;
-      return true;
+      this.cerveau = await Cerveau.creer(this.ctx, this.volumes, accords, tempo, this.ecoute.notesJouees);
+      this.premierTemps = 4 * (premiere - 1);
+      return this.cerveau?.version ?? 'v0';
     } catch (e) {
       console.error('Cerveau indisponible, le groupe joue avec ses règles :', e);
-      return false;
+      return null;
     }
   }
 
@@ -114,15 +118,9 @@ export class Groupe {
     if (n % 4 === 0) this.mesuresCalmes = niveau === 1 ? this.mesuresCalmes + 1 : 0;
 
     const decompte = c.decompte(mesure);
-    if (this.cerveau && !decompte) {
-      this.cerveau.intensite = intensite;
-      this.cerveau.jouerTemps(mesure - this.debutGrille, n % 4, heure);
-      this.journal?.temps({ n, heure: Math.round(heure * 1000) / 1000, cerveau: true, sax: { intensite: brute, note: this.ecoute.note } });
-      return;
-    }
     const finDeSection = c.finDeSection(mesure);
     const placeDansSection = c.placeDansSection(mesure);
-    const agent = this.batteurAppris ? this.batteur : null;
+    const agent = this.batteur;
     let coups: Coup[] = [];
     if (agent) {
       coups = agent.jouerTemps(n, heure, duree, {
@@ -145,8 +143,14 @@ export class Groupe {
           }
         : 'classique',
       reglage: this.intensiteBatterie,
+      cerveau: this.cerveau && !this.cerveau.enPanne ? this.cerveau.version : undefined,
     });
     if (decompte || !accord) return;
+    if (this.cerveau && !this.cerveau.enPanne) {
+      this.cerveau.intensite = intensite;
+      this.cerveau.jouerTemps(n - this.premierTemps, heure, duree);
+      return;
+    }
     const { contrebasse, piano } = c.jouent(mesure);
     const accordAu = (k: number) => c.accordAu(k);
     if (contrebasse) {

@@ -9,7 +9,6 @@ Le rendu audio utilise les sons de l'appli, avec une petite salle et de la stér
     uv run python cerveau.py autumn
 """
 
-import os
 import random
 import sys
 import time
@@ -24,9 +23,9 @@ from anticipation.sample import generate
 from anticipation.vocab import CONTROL_OFFSET, DUR_OFFSET, NOTE_OFFSET, TIME_OFFSET
 from transformers import AutoModelForCausalLM
 
-from reseau import APPLI
+from reseau import APPLI, JAMIA
 
-ESSAIS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "jam-ia" / "essais"
+ESSAIS = JAMIA / "essais"
 PIANO, CONTREBASSE, GUIDE, BATTERIE = 0, 32, 48, 128  # instruments General MIDI (128 = batterie)
 RACINES = {"C": 0, "Db": 1, "D": 2, "Eb": 3, "E": 4, "F": 5, "Gb": 6, "G": 7, "Ab": 8, "A": 9, "Bb": 10, "B": 11}
 TYPES = {"maj7": [0, 4, 7, 11], "6": [0, 4, 7, 9], "7": [0, 4, 7, 10], "m7": [0, 3, 7, 10],

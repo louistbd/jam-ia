@@ -48,18 +48,6 @@ document.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((curseu
 
 const points = document.querySelectorAll<HTMLElement>('.point');
 const boutonsIntensite = document.querySelectorAll<HTMLButtonElement>('#intensite-batterie button');
-const boutonsBatteur = document.querySelectorAll<HTMLButtonElement>('#choix-batteur button');
-const boutonsGroupe = document.querySelectorAll<HTMLButtonElement>('#choix-groupe button');
-let avecCerveau = false; // le groupe joué par le cerveau (modèle de Stanford), en mode Grille
-boutonsGroupe.forEach((bouton) => {
-  bouton.onclick = () => {
-    avecCerveau = bouton.dataset.groupe === 'cerveau';
-    activer(boutonsGroupe, bouton);
-    $('aide-groupe').textContent = avecCerveau
-      ? 'Le cerveau IA jouera au prochain démarrage en mode Grille. Le tempo restera fixe.'
-      : 'Le groupe accompagne votre jeu avec ses règles musicales.';
-  };
-});
 const boutonsMode = document.querySelectorAll<HTMLButtonElement>('.modes button');
 const tempo = $<HTMLInputElement>('tempo');
 const accel = $<HTMLInputElement>('accel');
@@ -80,7 +68,6 @@ let session: { horloge: Horloge; groupe: Groupe | null; sortie: GainNode; journa
 let conduite: ConduiteJam | ConduiteGrille | null = null; // reste affichée après l'arrêt
 let bpm = 120;
 let intensite: Intensite | 'auto' = 'auto';
-let batteurAppris = true; // le batteur-agent, ou l'ancien batteur à règles
 let tempsProgrammes: { n: number; heure: number }[] = []; // pour allumer les points au bon moment
 let tempsEntendu = -1;
 let tempsProgramme = -1; // dernier temps confié aux musiciens (un peu en avance sur ce qu'on entend)
@@ -88,9 +75,7 @@ const mesureEntendue = () => Math.floor(tempsEntendu / 4) + 1;
 
 // ---------- Tempo ----------
 
-let tempoFixe = false; // le cerveau écrit sur un tempo donné au départ : pas de changement en cours de morceau
 function changerTempo(v: number) {
-  if (tempoFixe && session) return;
   bpm = Math.round(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, v)));
   tempo.value = String(bpm);
   afficherCurseur(tempo);
@@ -189,11 +174,11 @@ boutonsMode.forEach((bouton) => {
 
 // Tonalité annoncée en son réel, et ce qu'elle donne écrit pour ton instrument.
 const NOMS_REELS = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
-const nomTon = (t: number) => (transposition % 12 ? `${NOMS_REELS[t]} (${TONALITES_ECRITES[(t + transposition) % 12]} pour toi)` : NOMS_REELS[t]);
+const nomTon = (t: number) => (transposition % 12 ? `${NOMS_REELS[t]} (${TONALITES_ECRITES[(t + transposition) % 12]} écrit)` : NOMS_REELS[t]);
 
 function demander(texte: string) {
   if (session) {
-    $('reponse-assistant').textContent = "Arrête d'abord le groupe pour changer de morceau.";
+    $('reponse-assistant').textContent = 'Arrêtez d’abord le groupe pour changer de morceau.';
     return;
   }
   const d = comprendre(texte);
@@ -237,14 +222,6 @@ boutonsIntensite.forEach((bouton) => {
   };
 });
 
-boutonsBatteur.forEach((bouton) => {
-  bouton.onclick = () => {
-    batteurAppris = bouton.dataset.batteur === 'agent';
-    activer(boutonsBatteur, bouton);
-    if (session?.groupe) session.groupe.batteurAppris = batteurAppris;
-  };
-});
-
 const volume = (musicien: (typeof MUSICIENS)[number]) => Number($<HTMLInputElement>(`volume-${musicien}`).value) / 100;
 for (const musicien of MUSICIENS) {
   $(`volume-${musicien}`).oninput = () => session?.groupe?.reglerVolume(musicien, volume(musicien));
@@ -282,7 +259,7 @@ marche.onclick = async () => {
       try {
         ecoute = await Ecoute.creer(ctx);
       } catch {
-        alert("Le micro n'est pas accessible. Autorise-le dans le navigateur puis réessaie.");
+        alert('Le micro n’est pas accessible. Autorisez-le dans le navigateur, puis réessayez.');
         marche.disabled = false;
         marche.textContent = 'Démarrer';
         return;
@@ -305,16 +282,15 @@ marche.onclick = async () => {
     const groupe = conduite ? await Groupe.creer(ctx, sortie, ecoute, conduite) : null;
     if (groupe) {
       groupe.intensiteBatterie = intensite;
-      groupe.batteurAppris = batteurAppris;
-      if (!groupe.batteur) $('aide-batteur').textContent = 'agent indisponible : le batteur classique joue';
+      $('aide-batterie').textContent = groupe.batteur ? 'Batteur IA · installe le swing' : 'Le batteur IA n’a pas pu se charger : batteur de secours';
       for (const musicien of MUSICIENS) groupe.reglerVolume(musicien, volume(musicien));
-      tempoFixe = false;
-      if (avecCerveau && conduite instanceof ConduiteGrille) {
-        const branche = await groupe.brancherCerveau(conduite.grille, bpm, conduite.debut);
-        tempoFixe = branche;
-        $('aide-groupe').textContent = branche
-          ? 'Cerveau IA : il écrit chaque mesure en écoutant ton sax'
-          : "Cerveau IA indisponible : lance l'appli avec lancer.bat (il démarre le cerveau). Le groupe joue avec ses règles.";
+      // Sur une grille, la contrebasse et le piano sont joués par le cerveau IA, s'il est là et entraîné.
+      if (conduite instanceof ConduiteGrille) {
+        const version = await groupe.brancherCerveau(conduite, bpm);
+        const aide = version === null ? 'Règles de secours : lancez l’appli avec lancer.bat pour le cerveau IA'
+          : version === 'v0' ? 'Règles de secours : le cerveau IA n’est pas encore entraîné (entrainer.bat)'
+            : `Cerveau IA ${version} · vous écoute`;
+        $('aide-contrebasse').textContent = $('aide-piano').textContent = aide;
       }
     }
     // Journal de la session (ton oui du 13 octobre) : de quoi apprendre plus tard à jouer avec toi.
@@ -432,12 +408,12 @@ function afficherGrille(e: Ecoute | null) {
       const duGroupe = [jam?.accords.get(m.numero), jam?.milieux.get(m.numero)].filter((a): a is Accord => !!a);
       const etat = !session ? '' : m.numero === mesureEntendue() ? ' courante' : m.numero > mesureEntendue() ? ' suivante' : '';
       const deux = duGroupe.length > 1 ? ' deux' : '';
-      cases.push(`<div class="case${etat}${deux}"><small>${m.numero}</small><div>${duGroupe.length ? nomsAccords(duGroupe, gamme) : '–'}</div><em>${m.toi ? `toi : ${nomAccord(m.toi, gamme)}` : '&nbsp;'}</em></div>`);
+      cases.push(`<div class="case${etat}${deux}"><small>${m.numero}</small><div>${duGroupe.length ? nomsAccords(duGroupe, gamme) : '–'}</div><em>${m.toi ? `vous : ${nomAccord(m.toi, gamme)}` : '&nbsp;'}</em></div>`);
     }
   }
   $('grille').innerHTML = cases.join('');
   $('grille').style.setProperty('--lignes-grille', String(Math.ceil(cases.length / (mode === 'jam' ? 4 : 8))));
-  $('grille').classList.toggle('grille-compacte', cases.length > 32);
+  $('grille').classList.toggle('grille-compacte', cases.length > 24); // 4 lignes et plus : le format serré, pour que deux accords tiennent dans une case
 }
 
 function afficher() {

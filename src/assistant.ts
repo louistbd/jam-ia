@@ -77,7 +77,7 @@ export function reglage(d: Demande) {
 // Ce que l'assistant répond, en mots de musicien. nomTon : nom d'une tonalité (son réel) pour l'affichage.
 export function repondre(d: Demande, nomTon: (tonique: number) => string): string {
   if (!d.standard && !d.style) {
-    return "Je n'ai pas compris. Essaie par exemple « Misty en ballade », « un blues en Fa, lent » ou « Autumn Leaves à 160 ».";
+    return "Je n'ai pas compris. Essayez par exemple « Misty en ballade », « un blues en Fa, lent » ou « Autumn Leaves à 160 ».";
   }
   const s = d.standard ? STANDARDS[d.standard] : null;
   const blues = s?.gamme.type === 'blues';

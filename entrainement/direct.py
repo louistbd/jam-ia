@@ -1,68 +1,73 @@
-"""Le cerveau en direct : le modèle de Stanford écrit la mesure suivante du groupe pendant que tu joues.
+"""Le cerveau en direct : le modèle écrit la mesure suivante d'un musicien pendant que tu joues.
 
 La bibliothèque de Stanford relit tout le passé pour chaque note qu'elle écrit (trois passages complets
-du modèle par note). Ici, le modèle garde en mémoire ce qu'il a déjà lu (cache) : il ne lit que les
+du modèle par note). Ici, le modèle garde en mémoire ce qu'il a déjà lu (moteur.py) : il ne lit que les
 nouveautés, ce qui rend l'écriture d'une mesure assez rapide pour le temps réel.
-
-    uv run python direct.py essai     # écrit 8 mesures de Misty mesure par mesure, et chronomètre chacune
+Le flux qu'il lit est écrit dans la langue de l'entraînement (langage.py).
 """
-
-import sys
-import time
 
 import torch
 import torch.nn.functional as F
 from anticipation import ops
-from anticipation.config import DELTA, TIME_RESOLUTION
-from anticipation.vocab import (ANTICIPATE, ATIME_OFFSET, CONTROL_OFFSET, DUR_OFFSET, MAX_DUR, MAX_NOTE,
-                                MAX_TIME, NOTE_OFFSET, SPECIAL_OFFSET, TIME_OFFSET)
+from anticipation.vocab import (ANTICIPATE, ATIME_OFFSET, CONTROL_OFFSET, DUR_OFFSET, MAX_DUR, MAX_NOTE, MAX_TIME,
+                                NOTE_OFFSET, REST, TIME_OFFSET)
 from transformers import AutoModelForCausalLM
 
+from reseau import JAMIA
+
+BASE = "stanford-crfm/music-small-800k"  # le modèle de Stanford, tel quel : la version 0
+MODELES = JAMIA / "modeles" / "cerveau"  # les versions entraînées par atelier.py (v1, v2…)
 HISTOIRE_MAX = 690  # jetons de passé relus au début de chaque mesure (il reste de la place pour écrire)
 CONTEXTE = 1024
 
 
-def charger(taille: str = "small"):
-    """Le modèle de Stanford, dans le moteur léger (moteur.py)."""
+def version_actuelle():
+    """(nom, dossier) de la dernière version entraînée ; sinon le modèle de Stanford (v0)."""
+    try:
+        nom = (MODELES / "actuel.txt").read_text(encoding="utf-8").strip()
+        if (MODELES / nom / "config.json").exists():
+            return nom, MODELES / nom
+    except OSError:
+        pass
+    return "v0", BASE
+
+
+def charger(chemin=None):
+    """Le modèle (la version actuelle, sauf autre chemin), dans le moteur léger (moteur.py)."""
     from moteur import Moteur
-    modele = AutoModelForCausalLM.from_pretrained(f"stanford-crfm/music-{taille}-800k").cuda().eval()
-    return Moteur(modele)
-
-
-def masque_permis(instruments, appareil):
-    """Notes autorisées : seulement celles des instruments du groupe."""
-    m = torch.full((MAX_NOTE,), -float("inf"), device=appareil)
-    for i in instruments:
-        m[128 * i:128 * (i + 1)] = 0
-    return m
+    modele = AutoModelForCausalLM.from_pretrained(chemin or version_actuelle()[1]).cuda().eval()
+    moteur = Moteur(modele)  # garde sa propre copie des poids
+    del modele
+    torch.cuda.empty_cache()
+    return moteur
 
 
 @torch.no_grad()
-def ecrire(moteur, passe, a_venir, debut: int, fin: int, instruments, top_p=0.95):
-    """Écrit les notes du groupe entre `debut` et `fin` (en centièmes de seconde).
+def ecrire(moteur, passe, a_venir, debut: int, fin: int, instrument: int, se_taire=True, top_p=0.95):
+    """Écrit ce que joue `instrument` entre `debut` et `fin` (en centièmes de seconde).
 
-    passe : le flux déjà lu par le modèle, dans l'ordre (notes du groupe, de toi, guides déjà annoncés).
-    a_venir : jetons de contrôle (la grille à venir), triés par temps ; annoncés DELTA s à l'avance.
-    Rend le flux ajouté (annonces et notes, dans l'ordre), les notes écrites seules, et les contrôles restants."""
+    passe : le flux déjà joué (langage.entrelacer) ; a_venir : les contrôles pas encore lus, [(clé, jetons)…]
+    triés. Le modèle peut aussi « se taire » (un REST) : rien n'est joué. Sans se_taire, il doit jouer : un
+    musicien resté muet plus d'une mesure s'enfermerait sinon dans le silence. Rend les notes écrites (jetons)."""
     histoire = passe[-HISTOIRE_MAX:]  # HISTOIRE_MAX est un multiple de 3 : on coupe entre deux notes
-    # Le modèle compte le temps sur 100 s au plus : on oublie ce qui date de plus de 90 s.
-    temps_abs = lambda t, n: t - ATIME_OFFSET if n >= CONTROL_OFFSET else t
-    garde = [k for k in range(0, len(histoire), 3) if temps_abs(histoire[k], histoire[k + 2]) >= debut - 9000]
+    # Le modèle compte le temps sur 100 s au plus : on oublie ce qui date de plus de 75 s (une note du
+    # soliste peut encore arriver, jouée trois mesures plus tôt).
+    heure = lambda t, n: t - ATIME_OFFSET if n >= CONTROL_OFFSET else t - TIME_OFFSET
+    garde = [k for k in range(0, len(histoire), 3) if heure(histoire[k], histoire[k + 2]) >= debut - 7500]
     histoire = [x for k in garde for x in histoire[k:k + 3]]
-    decalage = ops.min_time(histoire, seconds=False) if histoire else debut
-    relatif = lambda toks: [t - decalage if k % 3 == 0 else t for k, t in enumerate(toks)]
+    a_venir = [c for c in a_venir if c[1][0] - ATIME_OFFSET >= debut - 7500]
+    # Les heures sont comptées depuis la plus ancienne du flux, contrôles à lire compris (comme à l'entraînement).
+    decalage = min([ops.min_time(histoire, seconds=False) if histoire else debut]
+                   + [c[1][0] - ATIME_OFFSET for c in a_venir if c[0] < fin])
+    relatif = lambda jetons: [t - decalage if k % 3 == 0 else t for k, t in enumerate(jetons)]
+    # Heure de la dernière note du flux : un contrôle entre dès qu'elle atteint sa clé (comme à l'entraînement).
+    dernier = next((passe[k] - TIME_OFFSET for k in range(len(passe) - 3, -1, -3) if passe[k + 2] < CONTROL_OFFSET), 0)
     moteur.oublier()
     logits = moteur.lire([ANTICIPATE] + relatif(histoire))
-    longueur = moteur.n
-    permis = masque_permis(instruments, "cuda")
-    ecrits, flux, maintenant, controles = [], [], debut, list(a_venir)
-
-    def nourrir(jetons, absolus):
-        nonlocal logits, longueur
-        for j in jetons:
-            logits = moteur.pas(j)
-        longueur = moteur.n
-        flux.extend(absolus)
+    permis = torch.full((MAX_NOTE + 1,), -float("inf"), device="cuda")
+    permis[128 * instrument:128 * (instrument + 1)] = 0
+    permis[MAX_NOTE] = 0 if se_taire else -float("inf")  # REST : se taire
+    ecrits, k = [], 0
 
     def tirer(lg, de, a, plancher=0):
         """Tire un jeton entre `de` et `a` (le noyau de probabilité top_p), à partir de `de + plancher`."""
@@ -76,54 +81,22 @@ def ecrire(moteur, passe, a_venir, debut: int, fin: int, instruments, top_p=0.95
             lg[ordre[enlever]] = -float("inf")
         return de + int(torch.multinomial(F.softmax(lg, -1), 1))
 
-    while longueur + 6 < CONTEXTE:
-        # La grille à venir est annoncée au modèle DELTA secondes avant de sonner.
-        while controles and controles[0] - ATIME_OFFSET <= maintenant + DELTA * TIME_RESOLUTION:
-            nourrir(relatif(controles[:3]), controles[:3])
-            controles = controles[3:]
-            if longueur + 6 >= CONTEXTE:
-                break
-        t = tirer(logits, TIME_OFFSET, TIME_OFFSET + MAX_TIME, plancher=max(0, maintenant - decalage))  # pas dans le passé
+    while moteur.n + 6 < CONTEXTE:
+        while k < len(a_venir) and a_venir[k][0] <= dernier and moteur.n + 6 < CONTEXTE:
+            for j in relatif(a_venir[k][1]):
+                logits = moteur.pas(j)
+            k += 1
+        t = tirer(logits, TIME_OFFSET, TIME_OFFSET + MAX_TIME, plancher=max(debut, dernier) - decalage)  # pas dans le passé
         if t + decalage >= fin:
             break
-        nourrir([t], [])
+        logits = moteur.pas(t)
         d = tirer(logits, DUR_OFFSET, DUR_OFFSET + MAX_DUR)
-        nourrir([d], [])
+        logits = moteur.pas(d)
         lg = logits.clone()
-        lg[NOTE_OFFSET:NOTE_OFFSET + MAX_NOTE] += permis
-        n = tirer(lg, NOTE_OFFSET, NOTE_OFFSET + MAX_NOTE)
-        nourrir([n], [t + decalage, d, n])
-        maintenant = t + decalage
-        ecrits += [t + decalage, d, n]
-    return flux, ecrits, controles
-
-
-def essai():
-    """Misty, mesure par mesure : chaque mesure est écrite à partir de tout ce qui précède."""
-    import cerveau as c
-    from anticipation.convert import events_to_midi
-
-    modele = charger()
-    torch.manual_seed(0)
-    morceau = c.MORCEAUX["misty"]
-    grille, tempo = c.lire_grille(morceau["grille"]), morceau["tempo"]
-    mesure = round(4 * 60 / tempo * TIME_RESOLUTION)
-    passe = ops.sort(c.introduction(grille, tempo, morceau["style"]))
-    a_venir = ops.sort(c.guide(grille, tempo, 2))
-    instruments = {c.PIANO, c.CONTREBASSE, c.BATTERIE}
-    notes = []
-    for m in range(2, 10):
-        t0 = time.time()
-        flux, ecrits, a_venir = ecrire(modele, passe, a_venir, m * mesure, (m + 1) * mesure, instruments)
-        torch.cuda.synchronize()
-        duree = time.time() - t0
-        passe += flux
-        notes += ecrits
-        print(f"mesure {m + 1} : {len(ecrits) // 3:3d} notes écrites en {1000 * duree:5.0f} ms (la mesure dure {mesure * 10} ms)")
-    evenements = ops.sort(c.introduction(grille, tempo, morceau["style"]) + notes)
-    events_to_midi(evenements).save(c.ESSAIS / "misty-direct.mid")
-    c.rendre(evenements, c.ESSAIS / "misty-direct.mp3", 10 * mesure / 100 + 2)
-
-
-if __name__ == "__main__":
-    {"essai": essai}[sys.argv[1]]()
+        lg[NOTE_OFFSET:NOTE_OFFSET + MAX_NOTE + 1] += permis
+        n = tirer(lg, NOTE_OFFSET, NOTE_OFFSET + MAX_NOTE + 1)
+        logits = moteur.pas(n)
+        dernier = t + decalage
+        if n != REST:
+            ecrits += [t + decalage, d, n]
+    return ecrits
