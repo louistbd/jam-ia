@@ -1,11 +1,11 @@
 // Serveur de l'appli (lancer.bat) : il enregistre aussi les journaux de session sur ton ordi,
-// dans %LOCALAPPDATA%\jam-ia\sessions (voir src/journal.ts). Il n'écoute que ton ordi (localhost).
+// dans %USERPROFILE%\jam-ia\sessions (voir src/journal.ts). Il n'écoute que ton ordi (localhost).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
-const SESSIONS = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'jam-ia', 'sessions');
+const SESSIONS = path.join(os.homedir(), 'jam-ia', 'sessions');
 
 export default defineConfig({
   // Le cerveau du groupe (entrainement/serveur.py, lancé par lancer.bat) répond sous /cerveau.

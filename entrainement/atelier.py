@@ -5,7 +5,7 @@ Ce qu'il fait, dans l'ordre :
 2. il lui fait relire les exemples, lot après lot : à chaque note, le modèle devine ce que joue le vrai
    musicien, on mesure son erreur, et on corrige un peu ses 128 millions de réglages dans le bon sens ;
 3. régulièrement, il repasse l'examen : on garde la meilleure version, et on s'arrête quand il ne progresse plus ;
-4. à la fin : une nouvelle version (v1, v2…) dans %LOCALAPPDATA%\\jam-ia\\modeles\\cerveau, son bulletin,
+4. à la fin : une nouvelle version (v1, v2…) dans %USERPROFILE%\\jam-ia\\modeles\\cerveau, son bulletin,
    une ligne dans le carnet de bord (CARNET.md) et un extrait à écouter. L'appli la prend au prochain lancement.
 Il sauvegarde son travail régulièrement : coupé en route, il reprend où il en était.
 

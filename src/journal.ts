@@ -1,5 +1,5 @@
 // Journal de session : ce que tu joues et ce que fait le groupe, temps par temps. Il est enregistré sur
-// ton ordi (%LOCALAPPDATA%\jam-ia\sessions, par le serveur de lancer.bat) pour que les musiciens
+// ton ordi (%USERPROFILE%\jam-ia\sessions, par le serveur de lancer.bat) pour que les musiciens
 // apprennent un jour à jouer avec toi. Aucun son n'est enregistré : seulement des notes et des chiffres.
 
 export class Journal {

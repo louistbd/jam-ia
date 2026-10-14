@@ -73,3 +73,9 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   deux mesures à l'avance ; sinon le cerveau croit que tu te tais et remplit.
 - Cerveau, silences : un musicien qui a choisi de se taire relit son silence et s'y enferme (le piano de
   la v0 ne jouait plus jamais). Muet depuis une mesure, il n'a plus le droit de se taire (serveur.py).
+- Fichiers invisibles : l'appli Claude est une appli « empaquetée » de Windows. Tout ce que ses programmes
+  écrivent dans AppData (%LOCALAPPDATA%, %APPDATA%) est rangé dans son dossier privé et reste invisible
+  quand Vincent double-clique sur un .bat. Tout vit donc dans %USERPROFILE%\jam-ia (environnement Python,
+  données, modèles, sessions). Pour refaire l'environnement depuis Claude : uv sync avec
+  UV_PROJECT_ENVIRONMENT=%USERPROFILE%\jam-ia\venv et --python vers un Python hors AppData
+  (%USERPROFILE%\.local\share\uv\python).

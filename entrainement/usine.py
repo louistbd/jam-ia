@@ -11,7 +11,7 @@ Les morceaux en 3/4 sont écartés (l'appli joue en 4/4). Chaque morceau est aus
 autres tonalités tirées au hasard, pour que le cerveau connaisse les douze. Un morceau sur vingt est mis
 de côté (un sur huit pour les solos), jamais appris : c'est sur eux qu'on note le cerveau.
 
-Sortie, dans %LOCALAPPDATA%\\jam-ia\\donnees\\cerveau : exemples.npy et validation.npy (des exemples de
+Sortie, dans %USERPROFILE%\\jam-ia\\donnees\\cerveau : exemples.npy et validation.npy (des exemples de
 1 024 jetons), leurs rôles (0 piano, 1 contrebasse) et rapport.json.
 
     uv run python usine.py              # ne refait rien si c'est déjà fait

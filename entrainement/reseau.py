@@ -18,7 +18,8 @@ from torch import nn
 
 APPLI = Path(__file__).resolve().parent.parent
 # Ce qui est gros vit hors de OneDrive : données téléchargées, modèles entraînés, essais à écouter.
-JAMIA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "jam-ia"
+# Pas dans AppData : ce qu'y écrit un programme lancé par l'appli Claude est caché au reste de Windows.
+JAMIA = Path.home() / "jam-ia"
 DONNEES = Path(os.environ.get("JAMIA_DONNEES", JAMIA / "donnees"))
 
 

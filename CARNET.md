@@ -25,7 +25,7 @@ lancement de `lancer.bat`.
 Le batteur IA a son propre entraînement (`entrainement/batteur.py`) et joue dans l'appli (`src/batteur.ts`).
 
 Les gros fichiers (données, environnement Python, modèles entraînés, essais à écouter, sessions) vivent hors
-de OneDrive, dans `%LOCALAPPDATA%\jam-ia`.
+de OneDrive, dans `%USERPROFILE%\jam-ia`.
 
 ## Qui joue quoi
 

@@ -98,7 +98,7 @@ class Accueil(BaseHTTPRequestHandler):
 
 def essai(chemin=None, nom=None):
     """Autumn Leaves, 16 mesures, sans soliste : chaque mesure chronométrée, puis un mp3 dans
-    %LOCALAPPDATA%\\jam-ia\\essais, avec une batterie toute simple pour situer le tempo."""
+    %USERPROFILE%\\jam-ia\\essais, avec une batterie toute simple pour situer le tempo."""
     import cerveau as c
     from anticipation.convert import events_to_midi
     global moteur

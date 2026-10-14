@@ -5,7 +5,7 @@ On lui donne deux mesures d'introduction (pour qu'il sache qui joue et dans quel
 jouée par un « guide » discret qu'il entend à l'avance mais qui ne sonne pas. Il écrit la suite.
 Le rendu audio utilise les sons de l'appli, avec une petite salle et de la stéréo.
 
-    uv run python cerveau.py misty       # → %LOCALAPPDATA%\\jam-ia\\essais\\misty.mid et .mp3
+    uv run python cerveau.py misty       # → %USERPROFILE%\\jam-ia\\essais\\misty.mid et .mp3
     uv run python cerveau.py autumn
 """
 

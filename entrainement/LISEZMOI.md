@@ -6,14 +6,14 @@ L'appli les fait tourner avec son propre moteur (`src/reseau.ts`), vérifié ide
 
 ## Installer (une fois)
 
-PyTorch pèse environ 3 Go : son environnement vit hors de OneDrive, dans `%LOCALAPPDATA%\jam-ia\venv`.
+PyTorch pèse environ 3 Go : son environnement vit hors de OneDrive, dans `%USERPROFILE%\jam-ia\venv`.
 
 ```powershell
-$env:UV_PROJECT_ENVIRONMENT = "$env:LOCALAPPDATA\jam-ia\venv"
+$env:UV_PROJECT_ENVIRONMENT = "$env:USERPROFILE\jam-ia\venv"
 uv sync
 ```
 
-Les données téléchargées vivent aussi hors de OneDrive, dans `%LOCALAPPDATA%\jam-ia\donnees`
+Les données téléchargées vivent aussi hors de OneDrive, dans `%USERPROFILE%\jam-ia\donnees`
 (ou dans le dossier indiqué par la variable `JAMIA_DONNEES`).
 
 ## Le batteur
@@ -74,7 +74,7 @@ Ce qui est fait :
   saura en direct. Le même code (`langage.py`) écrit les exemples et le flux du direct.
 - Chaque morceau est appris dans quatre tonalités. Un trio sur vingt et un solo sur huit ne sont jamais
   appris : l'examen se fait sur eux.
-- Les versions vivent dans `%LOCALAPPDATA%\jam-ia\modeles\cerveau` (v1, v2…, chacune avec son bulletin) ;
+- Les versions vivent dans `%USERPROFILE%\jam-ia\modeles\cerveau` (v1, v2…, chacune avec son bulletin) ;
   `actuel.txt` dit laquelle joue dans l'appli.
 
 Vérifications : `uv run python langage.py` et `uv run python usine.py verifier`.

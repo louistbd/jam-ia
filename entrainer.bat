@@ -3,7 +3,7 @@ chcp 65001 >nul
 title Entraînement du cerveau du groupe
 cd /d "%~dp0entrainement"
 set PYTHONUTF8=1
-set PYTHON=%LOCALAPPDATA%\jam-ia\venv\Scripts\python.exe
+set PYTHON=%USERPROFILE%\jam-ia\venv\Scripts\python.exe
 if not exist "%PYTHON%" (
   echo L'environnement Python n'est pas installé : voir entrainement\LISEZMOI.md.
   goto fin
