@@ -30,8 +30,10 @@ export class Groupe {
   intensiteBatterie: Intensite | 'auto' = 'auto';
   repondeur!: Repondeur; // le piano, puis la trompette, qui répondent à tes phrases
   // Le partage des solos, sur une grille, à partir du deuxième tour (le premier est à toi).
-  partageDesSolos: 'jamais' | 'echanges4' | 'echanges8' | 'chorus' = 'echanges4';
+  // Au feeling : quand tu t'arrêtes au moins une mesure, le piano prend la parole ; tu reprends, il te la rend.
+  partageDesSolos: 'feeling' | 'jamais' | 'echanges4' | 'echanges8' | 'chorus' = 'feeling';
   private grilleDesSolos: ConduiteGrille | null = null;
+  private solosDecides = new Set<number>(); // au feeling : mesures (de la session) où le piano a pris la parole
   readonly batteur: Batteur | null; // le batteur-agent ; null si son réseau n'a pas pu être chargé (l'ancien batteur à règles joue)
   journal: Journal | null = null; // chaque temps y est noté : ce que le sax jouait, ce que le groupe a fait
   // Le cerveau (sur la carte graphique) : quand il est branché, il écrit la contrebasse et le piano ;
@@ -43,6 +45,7 @@ export class Groupe {
   private mesuresCalmes = 4; // mesures de suite au niveau 1 : à partir de 4, la basse passe en two-feel
   private tempsJoues = 0; // temps consécutifs où le sax a joué
   private tempsMuets = 0; // temps consécutifs de silence du sax
+  private saxAJoue = false;
   private ctx: AudioContext;
   private ecoute: Ecoute;
   private batterie: Batterie;
@@ -108,7 +111,7 @@ export class Groupe {
       this.cerveau = await Cerveau.creer(this.ctx, this.volumes, accords, tempo, this.ecoute.notesJouees);
       this.premierTemps = 4 * (premiere - 1);
       this.grilleDesSolos = conduite;
-      if (this.cerveau) this.cerveau.soloAu = (k) => this.pianoEnSolo(premiere + k);
+      if (this.cerveau) this.cerveau.soloAu = (k) => this.deciderSolo(premiere + k);
       return this.cerveau?.version ?? 'v0';
     } catch (e) {
       console.error('Cerveau indisponible, le groupe joue avec ses règles :', e);
@@ -119,10 +122,19 @@ export class Groupe {
   // Le piano a-t-il le solo dans cette mesure de la session ? Il faut un cerveau qui sait improviser.
   pianoEnSolo(mesure: number) {
     const p = this.cerveau?.improvise && !this.cerveau.enPanne ? this.grilleDesSolos?.position(mesure) : null;
+    if (this.partageDesSolos === 'feeling') return p !== null && this.solosDecides.has(mesure) && this.tempsMuets > 0;
     if (!p || p.tour < 2 || this.partageDesSolos === 'jamais') return false;
     if (this.partageDesSolos === 'chorus') return p.tour % 2 === 0;
     const n = this.partageDesSolos === 'echanges4' ? 4 : 8;
     return Math.floor(p.mesure / n) % 2 === 1; // toi d'abord, puis lui
+  }
+
+  // Le cerveau demande, deux mesures à l'avance, s'il prend le solo. Au feeling : oui si tu te tais depuis une mesure.
+  private deciderSolo(mesure: number) {
+    if (this.partageDesSolos !== 'feeling') return this.pianoEnSolo(mesure);
+    if (this.tempsMuets < 4 || !this.saxAJoue) return false; // au début, c'est toi qui commences
+    this.solosDecides.add(mesure);
+    return true;
   }
 
   // v : de 0 à 1, comme le curseur.
@@ -148,6 +160,7 @@ export class Groupe {
     const repriseDePhrase = saxActif && this.tempsMuets >= 4;
     this.tempsJoues = saxActif ? this.tempsJoues + 1 : 0;
     this.tempsMuets = saxActif ? 0 : this.tempsMuets + 1;
+    this.saxAJoue ||= saxActif;
     const niveau = this.intensiteBatterie === 'auto' ? this.niveau(intensite) : this.intensiteBatterie;
     // Walking dès que ça monte ; retour au two-feel après quatre mesures calmes.
     if (n % 4 === 0) this.mesuresCalmes = niveau === 1 ? this.mesuresCalmes + 1 : 0;
@@ -193,7 +206,7 @@ export class Groupe {
     const avecCerveau = this.cerveau !== null && !this.cerveau.enPanne;
     if (avecCerveau) {
       this.cerveau!.intensite = intensite;
-      this.cerveau!.jouerTemps(n - this.premierTemps, heure, duree);
+      this.cerveau!.jouerTemps(n - this.premierTemps, heure, duree, saxActif);
     }
     const accordAu = (k: number) => c.accordAu(k);
     if (contrebasse && !avecCerveau) {

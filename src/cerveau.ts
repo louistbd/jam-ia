@@ -62,7 +62,12 @@ export class Cerveau {
   }
 
   // Appelée à chaque temps de la grille ; b : temps depuis le début de la grille (0 = le premier).
-  jouerTemps(b: number, heure: number, duree: number) {
+  // saxActif : tu joues. Si tu reprends pendant son solo, le piano finit sa mesure et s'arrête là.
+  jouerTemps(b: number, heure: number, duree: number, saxActif = false) {
+    if (saxActif) {
+      const finDeMesure = Math.ceil((b + 1) / 4) * 4;
+      for (const [k, notes] of this.enAttente) if (k >= finDeMesure) this.enAttente.set(k, notes.filter((n) => n[2] !== SOLO));
+    }
     this.temps.set(b, [heure, duree]);
     this.temps.delete(b - 64); // seize mesures suffisent pour situer tes notes
     for (const note of this.enAttente.get(b) ?? []) this.jouer(note, heure, duree);
