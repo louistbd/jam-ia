@@ -21,7 +21,7 @@
       <header class="entete">
         <a class="marque" href="/" aria-label="Jam IA, le studio"><span class="monogramme">j.</span><span>jam<span class="marque-ia">/ ia</span></span></a>
         <span class="lieu">Le studio <span>/</span> Jouer, écouter, recommencer.</span>
-        <div class="outils-entete"><span class="casque"><svg class="icone"><use href="#icone-casque" /></svg>Au casque</span><select id="instrument" aria-label="Votre instrument"></select><button class="bouton discret" data-dialogue="reglages" aria-haspopup="dialog" aria-label="Réglages du studio"><svg class="icone"><use href="#icone-reglages" /></svg><span>Réglages</span></button></div>
+        <div class="outils-entete"><span class="casque"><svg class="icone"><use href="#icone-casque" /></svg>Au casque</span><select id="instrument" aria-label="Votre instrument"></select><label class="bouton discret" title="Écouter une piste de l’ordinateur à la place du micro : le groupe joue avec elle"><input id="piste" type="file" accept="audio/*" hidden /><span id="nom-piste">Écouter une piste</span></label><button id="sans-piste" class="bouton discret" hidden aria-label="Revenir au micro">× Micro</button><button class="bouton discret" data-dialogue="reglages" aria-haspopup="dialog" aria-label="Réglages du studio"><svg class="icone"><use href="#icone-reglages" /></svg><span>Réglages</span></button></div>
       </header>
       <div class="espace-studio">
         <div class="session">

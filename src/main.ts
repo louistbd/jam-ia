@@ -243,6 +243,25 @@ function clic(heure: number, premier: boolean, sortie: AudioNode) {
   oscillateur.stop(heure + 0.05);
 }
 
+// Une piste audio de l'ordinateur, écoutée à la place du micro : pour entendre le groupe réagir sans jouer.
+let piste: HTMLAudioElement | null = null;
+function choisirPiste(fichier: File | null) {
+  if (session) return;
+  if (piste) URL.revokeObjectURL(piste.src);
+  piste = fichier ? new Audio(URL.createObjectURL(fichier)) : null;
+  ecoute?.fermer();
+  ecoute = null; // recréée au prochain démarrage, sur la bonne source
+  $('nom-piste').textContent = fichier ? fichier.name.replace(/\.[^.]+$/, '') : 'Écouter une piste';
+  $('sans-piste').hidden = !fichier;
+  $('etat-micro').textContent = 'Micro inactif';
+  $('etat-micro').classList.remove('actif');
+}
+$<HTMLInputElement>('piste').onchange = (e) => choisirPiste((e.target as HTMLInputElement).files?.[0] ?? null);
+$('sans-piste').onclick = () => {
+  $<HTMLInputElement>('piste').value = '';
+  choisirPiste(null);
+};
+
 marche.onclick = async () => {
   if (session) {
     // Arrêt : on coupe l'horloge et on éteint en douceur ce qui était déjà programmé.
@@ -250,6 +269,7 @@ marche.onclick = async () => {
     session.sortie.gain.setTargetAtTime(0, ctx!.currentTime, 0.05);
     session.journal.enregistrer();
     ecoute!.journal = null;
+    piste?.pause();
     session = null;
     tempsProgrammes = [];
     tempsEntendu = tempsProgramme = -1;
@@ -261,7 +281,7 @@ marche.onclick = async () => {
     await ctx.resume();
     if (!ecoute) {
       try {
-        ecoute = await Ecoute.creer(ctx);
+        ecoute = await Ecoute.creer(ctx, piste);
       } catch {
         alert('Le micro n’est pas accessible. Autorisez-le dans le navigateur, puis réessayez.');
         marche.disabled = false;
@@ -269,7 +289,7 @@ marche.onclick = async () => {
         return;
       }
       ecoute.reglerInstrument(INSTRUMENTS[choixInstrument.value]);
-      $('etat-micro').textContent = 'Micro actif';
+      $('etat-micro').textContent = piste ? 'Piste' : 'Micro actif';
       $('etat-micro').classList.add('actif');
     }
     // Chaque session repart de zéro. Jam : la batterie seule, puis le groupe entre quand ta gamme
@@ -300,7 +320,7 @@ marche.onclick = async () => {
     }
     // Journal de la session (ton oui du 13 octobre) : de quoi apprendre plus tard à jouer avec toi.
     const journal = new Journal({
-      date: new Date().toISOString(), mode, instrument: choixInstrument.value,
+      date: new Date().toISOString(), mode, instrument: choixInstrument.value, source: piste ? 'piste' : 'micro',
       grille: mode === 'grille' ? { style: grille!.style, tonique: grille!.gamme.tonique } : null,
       batteur: groupe?.batteur?.reseau.fiche.resultats ?? null,
     });
@@ -322,6 +342,11 @@ marche.onclick = async () => {
       if (accel.checked && n > 0 && n % (4 * Number(accelMesures.value)) === 0) changerTempo(bpm + Number(accelPas.value));
     });
     horloge.demarrer();
+    if (piste) {
+      piste.currentTime = 0;
+      void piste.play();
+      piste.onended = () => session && marche.click(); // fin de la piste : fin de la session
+    }
     session = { horloge, groupe, sortie, journal };
     marche.disabled = false;
   }

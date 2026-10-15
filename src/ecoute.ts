@@ -16,6 +16,7 @@ const REPRISE_RAPIDE = 0.1; // s : même note qui revient aussitôt = pas une no
 const ANALYSES_CALIBRAGE = 600; // ~3 s de jeu pour régler le volume de référence
 const NOTES_PAR_MESURE_MAX = 8; // huit croches = densité maximale
 
+const moduleCharge = new WeakSet<BaseAudioContext>();
 type Analyse = { heure: number; rms: number; frequence: number; clarte: number };
 
 export class Ecoute {
@@ -42,22 +43,31 @@ export class Ecoute {
   private nbCalibrage = 0;
 
   // Même contexte audio que la batterie : les notes et les mesures partagent la même horloge.
-  static async creer(ctx: AudioContext) {
+  // fichier : une piste audio de l'ordinateur, écoutée à la place du micro (et jouée dans le casque).
+  static async creer(ctx: AudioContext, fichier: HTMLAudioElement | null = null) {
+    if (!moduleCharge.has(ctx)) await ctx.audioWorklet.addModule(urlWorklet); // une fois par contexte
+    moduleCharge.add(ctx);
+    const noeud = new AudioWorkletNode(ctx, 'ecoute', { numberOfOutputs: 0 });
+    if (fichier) {
+      const source = ctx.createMediaElementSource(fichier);
+      source.connect(noeud);
+      source.connect(ctx.destination);
+      return new Ecoute(noeud, 0.01, () => source.disconnect());
+    }
     const flux = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
-    await ctx.audioWorklet.addModule(urlWorklet);
-    const noeud = new AudioWorkletNode(ctx, 'ecoute', { numberOfOutputs: 0 });
     ctx.createMediaStreamSource(flux).connect(noeud);
     // Une note est datée à son analyse, soit après le aller-retour son → casque → micro → analyse.
     // On recule d'autant pour la ranger dans la bonne mesure.
     const latence = (ctx.baseLatency || 0) + (ctx.outputLatency || 0) + 0.01;
-    return new Ecoute(noeud, latence);
+    return new Ecoute(noeud, latence, () => flux.getTracks().forEach((piste) => piste.stop()));
   }
 
   private constructor(
     private noeud: AudioWorkletNode,
     private latence: number,
+    readonly fermer: () => void, // libère le micro ou la piste
   ) {
     noeud.port.onmessage = (e) => this.recevoir(e.data);
   }
