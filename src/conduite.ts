@@ -38,8 +38,9 @@ export class ConduiteJam implements Conduite {
     return this.harmonie.gamme;
   }
 
-  decompte() {
-    return false;
+  // Une mesure de décompte, comme sur une grille : le groupe part avec toi.
+  decompte(mesure: number) {
+    return mesure < 2;
   }
 
   finDeSection(mesure: number) {

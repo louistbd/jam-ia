@@ -330,8 +330,11 @@ marche.onclick = async () => {
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
       // Le groupe suit ton tempo, sauf quand tu travailles l'accélération (le tempo est alors imposé).
       horloge.attaques = groupe && !accel.checked ? ecoute!.notesJouees : null;
-      if (groupe) groupe.jouerTemps(n, heure, duree);
-      else {
+      if (groupe) {
+        groupe.jouerTemps(n, heure, duree);
+        // Le décompte se fait entendre comme le métronome du mode Seul : « 1, 2, 3, 4 ».
+        if (conduite?.decompte(Math.floor(n / 4) + 1)) clic(heure, n % 4 === 0, sortie);
+      } else {
         if (n % 4 === 0) harmonie.nouvelleMesure(Math.floor(n / 4) + 1, heure);
         if (metronome.checked) clic(heure, n % 4 === 0, sortie);
       }
@@ -473,10 +476,10 @@ function afficher() {
   $('joue-sax').classList.toggle('actif', ecoute?.note != null);
   const message = !session
     ? mode === 'jam'
-      ? 'La batterie commence seule. Jouez : le groupe vous rejoint.'
+      ? 'Un décompte, puis la batterie commence seule. Jouez : le groupe vous rejoint.'
       : mode === 'grille' ? 'Une mesure de décompte, puis le groupe entre.' : 'Démarrez et jouez : vos accords apparaissent mesure par mesure.'
     : enDecompte
-      ? 'Un, deux, trois, quatre… La grille commence à la mesure suivante.'
+      ? `Un, deux, trois, quatre… ${mode === 'grille' ? 'La grille commence' : 'La batterie part'} à la mesure suivante.`
       : mode === 'seul'
         ? ecoute?.harmonie.gamme
           ? 'Votre jeu, mesure par mesure. Écoutez, explorez.'
