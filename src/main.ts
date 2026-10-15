@@ -222,6 +222,9 @@ boutonsIntensite.forEach((bouton) => {
   };
 });
 
+$<HTMLSelectElement>('partage-solos').onchange = (e) => {
+  if (session?.groupe) session.groupe.partageDesSolos = (e.target as HTMLSelectElement).value as Groupe['partageDesSolos'];
+};
 $<HTMLSelectElement>('entree-trompette').onchange = (e) => {
   if (session?.groupe) session.groupe.repondeur.entreeTrompette = Number((e.target as HTMLSelectElement).value);
 };
@@ -330,6 +333,7 @@ marche.onclick = async () => {
       groupe.repondeur.entreeTrompette = Number($<HTMLSelectElement>('entree-trompette').value);
       // Sur une grille, la contrebasse et le piano sont joués par le cerveau IA, s'il est là et entraîné.
       if (conduite instanceof ConduiteGrille) {
+        groupe.partageDesSolos = $<HTMLSelectElement>('partage-solos').value as Groupe['partageDesSolos'];
         const version = await groupe.brancherCerveau(conduite, bpm);
         const aide = version === null ? 'Règles de secours : lancez l’appli avec lancer.bat pour le cerveau IA'
           : version === 'v0' ? 'Règles de secours : le cerveau IA n’est pas encore entraîné (entrainer.bat)'
@@ -512,7 +516,8 @@ function afficher() {
         ? ecoute?.harmonie.gamme
           ? 'Tonalité reconnue. La contrebasse entre, puis le piano.'
           : 'À vous de jouer. La contrebasse et le piano cherchent votre tonalité.'
-        : 'Le groupe vous accompagne. À vous de jouer.';
+        : session.groupe?.pianoEnSolo(mesureEntendue()) ? 'Solo du piano : écoutez-le, vous reprenez juste après.'
+          : 'Le groupe vous accompagne. À vous de jouer.';
   if ($('etat-groupe').textContent !== message) $('etat-groupe').textContent = message;
 
   const e = ecoute;

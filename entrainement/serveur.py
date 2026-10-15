@@ -6,10 +6,11 @@ Tout se compte en temps (en noires) depuis le début de la grille : si le tempo 
 pose quand même chaque note sur le bon temps. Le cerveau, lui, pense au tempo du départ.
 Chaque musicien est écrit à part, avec ce qu'il a déjà joué, la grille et toi : c'est ainsi qu'il a appris.
 
-    POST /debut   {"tempo": 120}                                           → {"version": "v1"}
+    POST /debut   {"tempo": 120}                       → {"version": "v2", "solo": true}  (solo : sait improviser)
     POST /mesure  {"numero": 5, "accords": {"5": [[0, 4, 7, 11]], "6": [[2, 5, 9, 0], [7, 11, 2, 5]]},
-                   "sax": [[debut, duree, midi], …]}  (accords : classes de hauteur de chaque accord de la mesure)
-                  → {"notes": [[debut, duree, instrument, hauteur], …]}
+                   "sax": [[debut, duree, midi], …], "solo": false}  (accords : classes de hauteur de chaque accord
+                   de la mesure ; solo : le piano prend le solo dans cette mesure)
+                  → {"notes": [[debut, duree, instrument, hauteur], …]}  (instrument 1 : le piano soliste)
 
     uv run python serveur.py              # le serveur
     uv run python serveur.py essai [v0]   # 16 mesures d'Autumn Leaves sans soliste, chronométrées, à écouter
@@ -31,14 +32,15 @@ from juge import noter
 
 PORT = 8765
 CH = 100  # centièmes de seconde : l'unité de temps du modèle
-MUSICIENS = (L.CONTREBASSE, L.PIANO)
+MUSICIENS = (L.CONTREBASSE, L.PIANO, L.SOLO)
 PROPOSITIONS = 3  # mesures proposées par le cerveau pour chaque musicien ; le juge garde la meilleure
-TESSITURE = {L.CONTREBASSE: (28, 60), L.PIANO: (43, 88)}
-NOTES_MAX = {L.CONTREBASSE: 8, L.PIANO: 20}
+TESSITURE = {L.CONTREBASSE: (28, 60), L.PIANO: (43, 88), L.SOLO: (52, 91)}
+NOTES_MAX = {L.CONTREBASSE: 8, L.PIANO: 20, L.SOLO: 16}
 
 verrou = threading.Lock()  # une seule écriture à la fois sur la carte graphique
 moteur = None
 version = None
+improvise = False  # la version sait-elle prendre un solo (rôle « soliste » appris, d'après son bulletin) ?
 session = None
 
 
@@ -64,9 +66,13 @@ class Session:
         part = self.mesure / max(1, len(a))
         accords = [(round(i * part), round((i + 1) * part), classes) for i, classes in enumerate(a)]
         soliste = sum(1 for t, _, _, m in self.sax if m == k - 1)
-        return noter(notes, accords, instrument, self.mesure, soliste)
+        joue = self.joue[instrument]
+        precedente = [(t - TIME_OFFSET - debut + self.mesure, d - DUR_OFFSET, (n - NOTE_OFFSET) % 128)
+                      for t, d, n in zip(joue[0::3], joue[1::3], joue[2::3]) if debut - self.mesure <= t - TIME_OFFSET < debut]
+        return noter(notes, accords, instrument, self.mesure, soliste, precedente)
 
-    def ecrire_mesure(self, k: int, accords, sax):
+    def ecrire_mesure(self, k: int, accords, sax, solo=False):
+        """solo : le piano prend le solo dans cette mesure (sa main gauche accompagne à peine)."""
         self.accords.update({int(m): a for m, a in accords.items() if a})
         self.sax += [(self.centiemes(debut), self.centiemes(duree), int(midi), int(debut // 4)) for debut, duree, midi in sax]
         grille = []
@@ -76,10 +82,12 @@ class Session:
         controles = L.guide(grille) + L.soliste(self.sax, lambda m: m * self.mesure)
         notes = []
         for instrument, joue in self.joue.items():
+            if instrument == L.SOLO and not solo:
+                continue
             passe, a_venir = L.entrelacer(ops.pad(ops.sort(joue), k * self.mesure), controles)
             muet = not joue or k * self.mesure - max(joue[0::3]) + TIME_OFFSET >= self.mesure  # depuis une mesure
             propositions = [ecrire(moteur, passe, a_venir, k * self.mesure, (k + 1) * self.mesure, instrument, se_taire=not muet,
-                                   tessiture=TESSITURE[instrument], notes_max=NOTES_MAX[instrument]) for _ in range(PROPOSITIONS if self.mesure >= 150 else 2)]  # tempo rapide : deux, pour rester à l'heure
+                                   tessiture=TESSITURE[instrument], notes_max=6 if solo and instrument == L.PIANO else NOTES_MAX[instrument]) for _ in range(PROPOSITIONS if self.mesure >= 150 else 2)]  # tempo rapide : deux, pour rester à l'heure
             ecrits = max(propositions, key=lambda e: self.juger(e, k, instrument))
             joue += ecrits
             notes += [[(t - TIME_OFFSET) / CH / self.par_temps, (d - DUR_OFFSET) / CH / self.par_temps, *divmod(n - NOTE_OFFSET, 128)]
@@ -95,9 +103,10 @@ class Accueil(BaseHTTPRequestHandler):
         with verrou:
             if self.path == "/debut":
                 session = Session(float(demande["tempo"]))
-                reponse = {"version": version}
+                reponse = {"version": version, "solo": improvise}
             elif self.path == "/mesure" and session:
-                reponse = {"notes": session.ecrire_mesure(int(demande["numero"]), demande.get("accords", {}), demande.get("sax", []))}
+                reponse = {"notes": session.ecrire_mesure(int(demande["numero"]), demande.get("accords", {}), demande.get("sax", []),
+                                                         bool(demande.get("solo")) and improvise)}
             else:
                 self.send_error(404)
                 return
@@ -156,5 +165,9 @@ if __name__ == "__main__":
         torch.manual_seed(0)
         version, chemin = version_actuelle()
         moteur = charger(chemin)
+        try:
+            improvise = "soliste" in json.loads((chemin / "bulletin.json").read_text(encoding="utf-8"))["apres"]
+        except (OSError, TypeError, ValueError, KeyError):
+            improvise = False
         print(f"Le cerveau ({version}) écoute sur http://127.0.0.1:{PORT}", flush=True)
         ThreadingHTTPServer(("127.0.0.1", PORT), Accueil).serve_forever()

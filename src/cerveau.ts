@@ -9,7 +9,7 @@ import { Echantillonneur } from './echantillons.ts';
 import { ENREGISTREES as NOTES_DE_PIANO } from './piano.ts';
 
 type Note = [number, number, number, number]; // début et durée (en temps), instrument, hauteur
-const PIANO = 0, CONTREBASSE = 32; // instruments General MIDI
+const PIANO = 0, SOLO = 1, CONTREBASSE = 32; // instruments General MIDI (1 : le piano soliste)
 const AVANCE = 2; // mesures demandées d'avance
 const GRILLE_ANNONCEE = 8; // mesures de grille envoyées avec chaque demande (il lit la grille 5 s à l'avance)
 
@@ -17,6 +17,8 @@ export class Cerveau {
   intensite = 0.5; // intensité du sax, lissée : la nuance de ce que joue le groupe la suit
   enPanne = false; // le serveur ne répond plus : le groupe reprend ses règles
   readonly version: string;
+  readonly improvise: boolean; // la version sait prendre un solo (rôle « soliste » appris)
+  soloAu: (mesure: number) => boolean = () => false; // le piano prend-il le solo dans cette mesure de la grille ?
   private ctx: BaseAudioContext;
   private sorties: { contrebasse: AudioNode; piano: AudioNode };
   private basse: Echantillonneur;
@@ -29,7 +31,7 @@ export class Cerveau {
   private dernierEnvoi = -Infinity; // heure de la dernière note de sax déjà envoyée
 
   private constructor(ctx: BaseAudioContext, sorties: Cerveau['sorties'], basse: Echantillonneur, piano: Echantillonneur,
-    accords: (mesure: number) => number[][], notesDuSax: [number, number][], version: string) {
+    accords: (mesure: number) => number[][], notesDuSax: [number, number][], version: string, improvise: boolean) {
     this.ctx = ctx;
     this.sorties = sorties;
     this.basse = basse;
@@ -37,6 +39,7 @@ export class Cerveau {
     this.accords = accords;
     this.notesDuSax = notesDuSax;
     this.version = version;
+    this.improvise = improvise;
   }
 
   // accords(k) : les accords de la mesure k de la grille, chacun en classes de hauteur (0 = Do).
@@ -46,13 +49,13 @@ export class Cerveau {
     tempo: number, notesDuSax: [number, number][]) {
     const reponse = await fetch('/cerveau/debut', { method: 'POST', body: JSON.stringify({ tempo }) });
     if (!reponse.ok) throw new Error(`cerveau : ${reponse.status}`);
-    const { version } = await reponse.json();
+    const { version, solo } = await reponse.json();
     if (version === 'v0') return null;
     const [basse, piano] = await Promise.all([
       Echantillonneur.creer(ctx, 'contrebasse', BASSES, ['a', 'b']),
       Echantillonneur.creer(ctx, 'piano', NOTES_DE_PIANO),
     ]);
-    const cerveau = new Cerveau(ctx, sorties, basse, piano, accords, notesDuSax, version);
+    const cerveau = new Cerveau(ctx, sorties, basse, piano, accords, notesDuSax, version, Boolean(solo));
     for (let k = 0; k < AVANCE; k++) await cerveau.demander(k); // les premières mesures, avant de démarrer
     if (cerveau.enPanne) throw new Error('cerveau : premières mesures');
     return cerveau;
@@ -73,7 +76,7 @@ export class Cerveau {
     const accords: Record<number, number[][]> = {};
     for (let m = k; m < k + GRILLE_ANNONCEE; m++) accords[m] = this.accords(m);
     try {
-      const reponse = await fetch('/cerveau/mesure', { method: 'POST', body: JSON.stringify({ numero: k, accords, sax: this.saxEnTemps() }) });
+      const reponse = await fetch('/cerveau/mesure', { method: 'POST', body: JSON.stringify({ numero: k, accords, sax: this.saxEnTemps(), solo: this.improvise && this.soloAu(k) }) });
       if (!reponse.ok) throw new Error(String(reponse.status));
       this.recevoir((await reponse.json()).notes);
     } catch (e) {
@@ -98,6 +101,7 @@ export class Cerveau {
     const nuance = Math.max(0.2, Math.min(1, 0.4 + 0.45 * this.intensite + 0.1 * (Math.random() - 0.5)));
     if (instrument === CONTREBASSE) this.basse.jouer(hauteur, t, longueur * duree, nuance, this.sorties.contrebasse);
     else if (instrument === PIANO) this.piano.jouer(hauteur, t, longueur * duree, 0.8 * nuance, this.sorties.piano);
+    else if (instrument === SOLO) this.piano.jouer(hauteur, t, longueur * duree, Math.min(1, 1.1 * nuance), this.sorties.piano);
   }
 
   // Ton sax depuis la dernière demande, en temps depuis le début de la grille ; une note dure jusqu'à la

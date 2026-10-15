@@ -7,6 +7,8 @@ Deux sources, chacune pour un musicien du groupe :
 - Weimar Jazz Database (456 solos de grands soufflants, relevés à la main, avec l'accord et la note de
   contrebasse de chaque temps) : le cerveau apprend la contrebasse, avec la grille et le soliste.
   La note de basse y a été relevée automatiquement : on ne garde que les solos dont la ligne est crédible.
+- Les solos eux-mêmes : les 456 solos de la Weimar Jazz Database et la main droite des pianistes des trios.
+  Le cerveau y apprend un troisième rôle, le soliste : inventer une phrase sur une grille.
 Les morceaux en 3/4 sont écartés (l'appli joue en 4/4). Chaque morceau est aussi transposé dans trois
 autres tonalités tirées au hasard, pour que le cerveau connaisse les douze. Un morceau sur vingt est mis
 de côté (un sur huit pour les solos), jamais appris : c'est sur eux qu'on note le cerveau.
@@ -39,11 +41,11 @@ from reseau import DONNEES
 JTD = DONNEES / "jtd" / "jazz-trio-database-v02"
 WJAZZD = DONNEES / "wjazzd" / "wjazzd.db"
 SORTIE = DONNEES / "cerveau"
-VERSION = 2  # à changer quand la fabrication change : les exemples seront refaits
+VERSION = 3  # à changer quand la fabrication change : les exemples seront refaits
 TRANSPOSITIONS = 3
 BASSE_CREDIBLE = 0.75  # part des notes de basse dans l'accord, ou à un ton au plus de la note suivante
 CH = 100  # centièmes de seconde : l'unité de temps du modèle
-ROLES = {L.PIANO: 0, L.CONTREBASSE: 1}
+ROLES = {L.PIANO: 0, L.CONTREBASSE: 1, L.SOLO: 2}
 # Ce que tolère chaque type d'accord sans le contredire (9e, 11e, 13e…), comme dans l'appli (harmonie.ts).
 TENSIONS = {"maj7": [2, 6, 9], "6": [2], "7": [1, 2, 3, 6, 8, 9], "m7": [2, 5, 9], "m6": [2, 5], "m(maj7)": [2, 5],
             "m7♭5": [2, 5, 8], "dim7": [2, 5, 8, 11], "7sus4": [2, 9]}
@@ -52,8 +54,10 @@ TENSIONS = {"maj7": [2, 6, 9], "6": [2], "7": [1, 2, 3, 6, 8, 9], "m7": [2, 5, 9
 class Morceau:
     """Un morceau, avant d'être écrit dans la langue du modèle (heures en centièmes de seconde)."""
 
-    def __init__(self, nom, instrument, notes, accords, solo, mesures, fin):
+    def __init__(self, nom, instrument, notes, accords, solo, mesures, fin, rare=False, transpositions=TRANSPOSITIONS):
         self.nom, self.instrument = nom, instrument
+        self.rare = rare  # une source peu fournie : on en garde plus pour l'examen (un sur huit)
+        self.transpositions = transpositions
         self.notes = notes  # [(t, duree, hauteur)…] : ce que joue le musicien appris
         self.accords = accords  # [(t, duree, classes de hauteur)…] : la grille
         self.solo = solo  # [(t, duree, hauteur, mesure)…] : le soliste
@@ -68,7 +72,7 @@ class Morceau:
         return L.morceau(ev, L.guide(grille) + L.soliste(solo, debut), self.fin)
 
     def transposable(self, s):
-        bas, haut = (21, 108) if self.instrument == L.PIANO else (28, 67)
+        bas, haut = {L.PIANO: (21, 108), L.CONTREBASSE: (28, 67), L.SOLO: (40, 100)}[self.instrument]
         return all(bas <= h + s <= haut for _, _, h in self.notes)
 
 
@@ -184,6 +188,9 @@ def morceaux_jtd():
         mesure_de = lambda t: bisect_right(mesures, t) - 1
         yield Morceau(dossier.name, L.PIANO, [(a, d, h) for a, d, h, _ in gauche], accords,
                       [(a, d, h, mesure_de(a)) for a, d, h, _ in droite], mesures, mesures[-1])
+        # Le même pianiste en soliste : sa main droite, sur la grille (une seule autre tonalité : il y en a beaucoup).
+        yield Morceau(dossier.name, L.SOLO, [(a, d, h) for a, d, h, _ in droite], accords, [], mesures, mesures[-1],
+                      transpositions=1)
 
 
 # ---------- Weimar Jazz Database : la contrebasse ----------
@@ -234,9 +241,9 @@ def morceaux_wjazzd():
             elif etiquette:
                 accord = lire_accord(etiquette) or accord
             temps.append((onset, (mesure, place), accord, round(basse) if basse and basse > 0 else None))
-        if credibilite(temps) < BASSE_CREDIBLE:
-            yield nom, "ligne de basse peu crédible"
-            continue
+        credible = credibilite(temps) >= BASSE_CREDIBLE
+        if not credible:
+            yield nom, "ligne de basse peu crédible (le solo est gardé)"
         t0 = temps[0][0]
         c = lambda t: round(CH * (t - t0))
         fin_de = lambda i: temps[i + 1][0] if i + 1 < len(temps) else temps[i][0] + (temps[i][0] - temps[i - 1][0])
@@ -265,8 +272,10 @@ def morceaux_wjazzd():
                 for onset, duree, hauteur, mesure in db.execute(
                     "select onset, duration, pitch, bar from melody where melid = ? order by onset", (melid,))
                 if onset >= t0 and mesure is not None and mesure >= premiere]
-        yield Morceau(nom, L.CONTREBASSE, [(t, d, h) for t, d, h, _, _ in basse], accords, solo, mesures,
-                      c(fin_de(len(temps) - 1)))
+        fin = c(fin_de(len(temps) - 1))
+        if credible:
+            yield Morceau(nom, L.CONTREBASSE, [(t, d, h) for t, d, h, _, _ in basse], accords, solo, mesures, fin, rare=True)
+        yield Morceau(nom, L.SOLO, [(t, d, h) for t, d, h, _ in solo], accords, [], mesures, fin, rare=True)
 
 
 # ---------- L'usine ----------
@@ -289,30 +298,34 @@ class Pile:
 
 def de_cote(m):
     """Quelques morceaux, toujours les mêmes, ne sont jamais appris : ils servent à l'examen. Un trio sur
-    vingt ; un solo sur huit, car les solos avec contrebasse sont moins nombreux."""
-    return int(hashlib.md5(m.nom.encode()).hexdigest(), 16) % (20 if m.instrument == L.PIANO else 8) == 0
+    vingt ; un solo sur huit, car les solos sont moins nombreux."""
+    return int(hashlib.md5(m.nom.encode()).hexdigest(), 16) % (8 if m.rare else 20) == 0
 
 
 def fabriquer():
     random.seed(0)
     piles = {(role, examen): Pile() for role in ROLES for examen in (False, True)}
     rapport = {"version": VERSION, "date": time.strftime("%d/%m/%Y %H:%M"), "sources": {}}
-    for source, morceaux, total in (("Jazz Trio Database (piano)", morceaux_jtd, sum(1 for p in JTD.iterdir() if p.is_dir())),
-                                    ("Weimar Jazz Database (contrebasse)", morceaux_wjazzd, 456)):
-        compte = {"gardés": 0, "heures": 0.0, "notes apprises": 0, "écartés": {}}
+    for source, morceaux, total in (("Jazz Trio Database (piano)", morceaux_jtd, 2 * sum(1 for p in JTD.iterdir() if p.is_dir())),
+                                    ("Weimar Jazz Database (contrebasse)", morceaux_wjazzd, 2 * 456)):
+        compte = {"gardés": 0, "heures": 0.0, "notes apprises": {}, "écartés": {}}
+        vus = set()
         for m in tqdm(morceaux(), total=total, desc=source, unit=" morceau"):
             if isinstance(m, tuple):
                 compte["écartés"][m[1]] = compte["écartés"].get(m[1], 0) + 1
                 continue
             examen = de_cote(m)
-            compte["gardés"] += 1
-            compte["heures"] += m.fin / CH / 3600
-            compte["notes apprises"] += len(m.notes)
+            if m.nom not in vus:  # un morceau compte une fois, même s'il sert à plusieurs rôles
+                vus.add(m.nom)
+                compte["gardés"] += 1
+                compte["heures"] += m.fin / CH / 3600
+            role = ["piano", "contrebasse", "soliste"][ROLES[m.instrument]]
+            compte["notes apprises"][role] = compte["notes apprises"].get(role, 0) + len(m.notes)
             pile = piles[(m.instrument, examen)]
             pile.ajouter(m.jetons())
             if not examen:
                 possibles = [s for s in range(-5, 7) if s and m.transposable(s)]
-                for s in random.sample(possibles, min(TRANSPOSITIONS, len(possibles))):
+                for s in random.sample(possibles, min(m.transpositions, len(possibles))):
                     pile.ajouter(m.jetons(s))
         compte["heures"] = round(compte["heures"], 1)
         rapport["sources"][source] = compte
@@ -325,7 +338,7 @@ def fabriquer():
             roles += [numero] * len(pile.exemples)
         np.save(SORTIE / f"{fichier}.npy", np.stack(exemples))
         np.save(SORTIE / f"{fichier}-roles.npy", np.array(roles, np.uint8))
-        rapport[fichier] = {"piano": roles.count(0), "contrebasse": roles.count(1),
+        rapport[fichier] = {"piano": roles.count(0), "contrebasse": roles.count(1), "soliste": roles.count(2),
                             "écartés (plus de 100 s)": sum(piles[(r, examen)].ecartes for r in ROLES)}
     (SORTIE / "rapport.json").write_text(json.dumps(rapport, ensure_ascii=False, indent=2), encoding="utf-8")
     return rapport

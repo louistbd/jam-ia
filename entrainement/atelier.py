@@ -31,11 +31,11 @@ from tqdm import tqdm
 from transformers import AutoModelForCausalLM
 
 import usine
-from direct import BASE, MODELES
+from direct import MODELES, version_actuelle
 from reseau import APPLI
 
 LOT = 32  # exemples lus avant chaque correction
-EPOQUES = 3  # relectures complètes des exemples, au plus
+EPOQUES = 2  # relectures complètes des exemples, au plus (on repart de la dernière version)
 APPRENTISSAGE = 5e-5  # taille des corrections (après un échauffement, elle décroît en douceur)
 ECHAUFFEMENT = 100
 EXAMEN = 250  # pas entre deux examens
@@ -43,7 +43,7 @@ PATIENCE = 3  # examens sans progrès avant de s'arrêter
 BASSE_EN_PLUS = 3  # les exemples de contrebasse, bien moins nombreux, sont relus trois fois par époque
 SAUVEGARDE = 15 * 60  # secondes entre deux sauvegardes
 EN_COURS, MEILLEUR = MODELES / "en-cours", MODELES / "meilleur"
-ROLES = ("piano", "contrebasse")
+ROLES = ("piano", "contrebasse", "soliste")
 
 
 def rester_eveille(oui: bool):
@@ -160,16 +160,18 @@ def entrainer(essai=False):
     roles = np.load(usine.SORTIE / "exemples-roles.npy")
     xv, rv = np.load(usine.SORTIE / "validation.npy"), np.load(usine.SORTIE / "validation-roles.npy")
     if essai:  # un petit examen : 24 exemples par musicien
-        garde = np.concatenate([np.flatnonzero(rv == r)[:24] for r in range(2)])
+        garde = np.concatenate([np.flatnonzero(rv == r)[:24] for r in range(len(ROLES))])
         xv, rv = xv[garde], rv[garde]
     MODELES.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(0)
     torch.backends.cuda.matmul.allow_tf32 = True
     reprise = not essai and (EN_COURS / "etat.pt").exists()
-    modele = AutoModelForCausalLM.from_pretrained(EN_COURS if reprise else BASE, attn_implementation="sdpa").cuda().train()
+    # On repart de la dernière version (ou du modèle de Stanford) : ce qu'elle sait déjà n'est pas réappris.
+    depart, chemin = version_actuelle()
+    modele = AutoModelForCausalLM.from_pretrained(EN_COURS if reprise else chemin, attn_implementation="sdpa").cuda().train()
     modele.config.use_cache = False
     optimiseur = torch.optim.AdamW(modele.parameters(), lr=APPRENTISSAGE, betas=(0.9, 0.95), weight_decay=0.01, fused=True)
-    indices = np.concatenate([np.flatnonzero(roles == 0)] + [np.flatnonzero(roles == 1)] * BASSE_EN_PLUS)
+    indices = np.concatenate([np.flatnonzero(roles == 0), np.flatnonzero(roles == 2)] + [np.flatnonzero(roles == 1)] * BASSE_EN_PLUS)
     lot = 8 if essai else LOT
     par_epoque = len(indices) // lot
     total = 12 if essai else EPOQUES * par_epoque
@@ -178,7 +180,7 @@ def entrainer(essai=False):
     # Exemples lus d'un coup par la carte : au-delà de ce que tient sa mémoire, Windows déborde sur la mémoire
     # de l'ordinateur sans prévenir, et tout ralentit (mesuré sur la RTX 4050 6 Go : 2 à la fois, 3,5 s par pas).
     par_paquet = 2 if torch.cuda.get_device_properties(0).total_memory < 8 * 2**30 else 4
-    etat = {"pas": 0, "depart": None, "meilleur": None, "sans_progres": 0, "secondes": 0.0, "par_paquet": par_paquet}
+    etat = {"pas": 0, "depart": None, "nom_depart": depart, "meilleur": None, "sans_progres": 0, "secondes": 0.0, "par_paquet": par_paquet}
     if reprise:
         sauve = torch.load(EN_COURS / "etat.pt", weights_only=False)
         optimiseur.load_state_dict(sauve["optimiseur"])
@@ -190,9 +192,9 @@ def entrainer(essai=False):
             return publier(etat, rapport)
         print(f"Reprise au pas {etat['pas']} sur {total} ({duree(etat['secondes'])} de travail déjà fait).")
     if etat["depart"] is None:
-        print("Examen du modèle de départ (v0, Stanford) sur les morceaux mis de côté…")
+        print(f"Examen de la version de départ ({depart}) sur les morceaux mis de côté…")
         etat["depart"] = examiner(modele, xv, rv)
-        afficher("  v0 · ", etat["depart"])
+        afficher(f"  {depart} · ", etat["depart"])
     print(f"{len(x)} exemples ({len(indices)} lectures par époque, contrebasse relue {BASSE_EN_PLUS} fois), "
           f"{par_epoque} pas par époque, {EPOQUES} époques au plus, sur {torch.cuda.get_device_name(0)}.")
     rester_eveille(True)
@@ -260,8 +262,8 @@ def publier(etat, rapport):
     dossier = MODELES / nom
     sources = rapport["sources"]
     piano, basse = sources["Jazz Trio Database (piano)"], sources["Weimar Jazz Database (contrebasse)"]
-    donnees = (f"{piano['heures']:.0f} h de trios (le piano de la Jazz Trio Database) et {basse['heures']} h de solos "
-               f"avec contrebasse (Weimar Jazz Database), chacun dans {1 + usine.TRANSPOSITIONS} tonalités")
+    donnees = (f"{piano['heures']:.0f} h de trios (le piano de la Jazz Trio Database, accompagnement et main droite) "
+               f"et {basse['heures']} h de solos de la Weimar Jazz Database (soliste et contrebasse), dans plusieurs tonalités")
     avant, apres = etat["depart"], etat["meilleur"]["examen"]
     print("Un extrait pour l'oreille : Autumn Leaves, 16 mesures…")
     try:
@@ -277,7 +279,7 @@ def publier(etat, rapport):
               f"Appris sur {donnees}.", "",
               "Examen sur des morceaux qu'il n'a jamais entendus : à chaque note, on cache au cerveau ce que le vrai "
               "musicien a joué, et on lui demande de le deviner.", "",
-              f"| | Avant (v0, Stanford) | Après ({nom}) |", "| --- | --- | --- |"]
+              f"| | Avant ({etat.get('nom_depart', 'v0')}) | Après ({nom}) |", "| --- | --- | --- |"]
     for role in ROLES:
         lignes += [f"| {role.capitalize()} : la note exacte | {pc(avant[role]['notes'])} | {pc(apres[role]['notes'])} |",
                    f"| {role.capitalize()} : le moment exact, à 30 ms près | {pc(avant[role]['placement'])} | {pc(apres[role]['placement'])} |"]

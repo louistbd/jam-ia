@@ -18,6 +18,7 @@ from anticipation.config import DELTA, EVENT_SIZE, M, MAX_TIME, TIME_RESOLUTION
 from anticipation.vocab import ANTICIPATE, CONTROL_OFFSET, DUR_OFFSET, NOTE_OFFSET, SEPARATOR, TIME_OFFSET
 
 PIANO, CONTREBASSE, GUIDE, SAX, BATTERIE = 0, 32, 48, 65, 128  # instruments General MIDI (128 : batterie)
+SOLO = 1  # le piano soliste (le « piano brillant » de General MIDI) : ce n'est pas le rôle de l'accompagnateur
 RETARD = 3  # mesures avant que le groupe « entende » une note du soliste
 # Notes de chaque type d'accord (demi-tons au-dessus de la fondamentale), noms de l'appli.
 TYPES = {"maj7": [0, 4, 7, 11], "6": [0, 4, 7, 9], "7": [0, 4, 7, 10], "m7": [0, 3, 7, 10], "m6": [0, 3, 7, 9],
