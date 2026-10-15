@@ -170,13 +170,15 @@ export class Groupe {
       reponse: this.repondeur.enJeu ?? undefined,
     });
     if (decompte || !accord) return;
-    if (this.cerveau && !this.cerveau.enPanne) {
-      this.cerveau.intensite = intensite;
-      this.cerveau.jouerTemps(n - this.premierTemps, heure, duree);
-      return;
+    // Le cerveau v1 joue la contrebasse ; son piano s'emballe (jusqu'à 50 notes par mesure, appris sur de
+    // mauvais exemples) : le piano garde ses règles et ses réponses tant qu'un cerveau ne fait pas mieux.
+    const avecCerveau = this.cerveau !== null && !this.cerveau.enPanne;
+    if (avecCerveau) {
+      this.cerveau!.intensite = intensite;
+      this.cerveau!.jouerTemps(n - this.premierTemps, heure, duree);
     }
     const accordAu = (k: number) => c.accordAu(k);
-    if (contrebasse) {
+    if (contrebasse && !avecCerveau) {
       this.contrebasse.jouerTemps({
         temps: n % 4, heure, duree, accord, intensite,
         troncon: troncon(n, accordAu),
