@@ -18,9 +18,10 @@ import { creerSalle } from './salle';
 
 // Équilibre de départ, mesuré : à volume égal, la ride sonne à peu près aussi fort que la contrebasse,
 // le piano un peu en dessous (les enregistrements de batterie sont beaucoup plus bas que les autres).
-const EQUILIBRE = { batterie: 2.5, contrebasse: 0.1, piano: 0.23, trompette: 0.12 };
-// Trompette avec sourdine harmon (VSCO 2 CE, CC0) : Si♭3 à La5, deux nuances (a : douce, b : forte).
-export const NOTES_DE_TROMPETTE = [58, 60, 63, 68, 70, 74, 77, 81];
+const EQUILIBRE = { batterie: 2.5, contrebasse: 0.1, piano: 0.23, trompette: 0.23 };
+// Trompette (VSCO 2 CE, CC0), ramenée au niveau du piano : avec sourdine harmon, ou ouverte.
+export const NOTES_DE_TROMPETTE = { harmon: [58, 60, 63, 68, 70, 74, 77, 81], ouverte: [53, 57, 60, 63, 67, 70, 74, 77, 81, 84] };
+export type SonDeTrompette = keyof typeof NOTES_DE_TROMPETTE;
 type Instrument = keyof typeof EQUILIBRE;
 const SILENCE_DE_PHRASE = 0.35; // s sans note : le sax ne joue plus
 
@@ -59,7 +60,7 @@ export class Groupe {
     this.volumes = volumes;
   }
 
-  static async creer(ctx: AudioContext, sortie: AudioNode, ecoute: Ecoute, conduite: Conduite) {
+  static async creer(ctx: AudioContext, sortie: AudioNode, ecoute: Ecoute, conduite: Conduite, trompette: SonDeTrompette = 'harmon') {
     const volumes = { batterie: ctx.createGain(), contrebasse: ctx.createGain(), piano: ctx.createGain(), trompette: ctx.createGain() };
     // Placement d'un trio vu du public : batterie un peu à gauche, contrebasse au milieu, piano à droite.
     const salle = creerSalle(ctx, sortie);
@@ -81,7 +82,7 @@ export class Groupe {
     const voix: Voix[] = [{ nom: 'piano', sons: await Echantillonneur.creer(ctx, 'piano', NOTES_DE_PIANO), sortie: volumes.piano,
       registre: [60, 91], idees: ['echo', 'contour', 'rythme', 'accords', 'espace'] }];
     try {
-      voix.push({ nom: 'trompette', sons: await Echantillonneur.creer(ctx, 'trompette', NOTES_DE_TROMPETTE, ['a', 'b']),
+      voix.push({ nom: 'trompette', sons: await Echantillonneur.creer(ctx, `trompette/${trompette}`, NOTES_DE_TROMPETTE[trompette]),
         sortie: volumes.trompette, registre: [58, 81], idees: ['echo', 'contour', 'rythme', 'espace'] });
     } catch {
       console.info('Pas de sons de trompette : le piano répond seul.');

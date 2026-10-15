@@ -3,7 +3,7 @@ import type { Intensite } from './batterie';
 import { ConduiteGrille, ConduiteJam } from './conduite';
 import { Ecoute } from './ecoute';
 import { STYLES, genererGrille, type Grille, type StyleGrille } from './grilles';
-import { Groupe } from './groupe';
+import { Groupe, type SonDeTrompette } from './groupe';
 import { Harmonie, degreDansGamme, fonctionDansAccord, placeDansAccord, type Accord, type Gamme } from './harmonie';
 import { INSTRUMENTS } from './instruments';
 import { Journal } from './journal';
@@ -322,7 +322,7 @@ marche.onclick = async () => {
     const limiteur = ctx.createDynamicsCompressor(); // évite la saturation quand tout le monde joue fort
     limiteur.threshold.value = -6;
     sortie.connect(limiteur).connect(ctx.destination);
-    const groupe = conduite ? await Groupe.creer(ctx, sortie, ecoute, conduite) : null;
+    const groupe = conduite ? await Groupe.creer(ctx, sortie, ecoute, conduite, $<HTMLSelectElement>('son-trompette').value as SonDeTrompette) : null;
     if (groupe) {
       groupe.intensiteBatterie = intensite;
       $('aide-batterie').textContent = groupe.batteur ? 'Batteur IA · installe le swing' : 'Le batteur IA n’a pas pu se charger : batteur de secours';

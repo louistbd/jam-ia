@@ -104,7 +104,7 @@ export class Repondeur {
     for (const note of this.notes.filter((x) => x.temps < n + 1)) {
       const frac = note.temps - n;
       const t = heure + (frac === 0.5 ? ratio : frac) * duree;
-      const v = (note.voix.nom === 'piano' ? 0.18 : 0.6) * (0.6 + 0.6 * j.intensite);
+      const v = (note.voix.nom === 'piano' ? 0.18 : 0.3) * (0.6 + 0.6 * j.intensite);
       note.voix.sons.jouer(note.midi, t, note.duree * duree, v * (0.9 + 0.2 * Math.random()), note.voix.sortie);
     }
     this.notes = this.notes.filter((x) => x.temps >= n + 1);
