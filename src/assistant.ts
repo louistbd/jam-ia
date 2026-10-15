@@ -30,12 +30,23 @@ const SURNOMS: Record<string, string[]> = {
   solar: ['solar'],
   'so-what': ['so what'],
   'cantaloupe-island': ['cantaloupe'],
+  stella: ['stella'],
+  'funny-valentine': ['valentine'],
+  ipanema: ['ipanema'],
+  'another-you': ['another you'],
+  'green-dolphin': ['green dolphin'],
+  'days-of-wine': ['wine and roses'],
+  softly: ['softly'],
 };
 const NOTES: Record<string, number> = { do: 0, re: 2, mi: 4, fa: 5, sol: 7, la: 9, si: 11 };
 
 export function comprendre(texte: string): Demande {
   const t = sansAccents(texte);
   const d: Demande = {};
+  // Un standard se reconnaît à son titre (sans les accents ni la ponctuation), ou à un surnom.
+  const simple = (x: string) => sansAccents(x).replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  const demande = simple(texte);
+  for (const [cle, s] of Object.entries(STANDARDS)) if (demande.includes(simple(s.nom))) d.standard = cle;
   for (const [cle, noms] of Object.entries(SURNOMS)) if (noms.some((n) => t.includes(n))) d.standard = cle;
 
   const ton = /\ben (do|re|mi|fa|sol|la|si)( ?(bemol|b|♭)| ?(diese|#|♯))?( mineur)?\b/.exec(t);

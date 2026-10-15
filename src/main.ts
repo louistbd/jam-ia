@@ -121,10 +121,15 @@ reglerInstrument();
 // ---------- Mode et grille ----------
 
 for (const [valeur, libelle] of Object.entries(STYLES)) styleGrille.add(new Option(libelle, valeur));
-const groupeStandards = document.createElement('optgroup');
-groupeStandards.label = 'Standards';
-for (const [cle, { nom }] of Object.entries(STANDARDS)) groupeStandards.append(new Option(nom, `standard:${cle}`));
-styleGrille.append(groupeStandards);
+// Les standards, rangés par famille et par titre, avec le musicien qui les a écrits ou rendus célèbres.
+const familles = new Map<string, HTMLOptGroupElement>();
+for (const [cle, { nom, par, famille }] of Object.entries(STANDARDS).sort(([, a], [, b]) => a.nom.localeCompare(b.nom))) {
+  if (!familles.has(famille)) familles.set(famille, Object.assign(document.createElement('optgroup'), { label: famille }));
+  familles.get(famille)!.append(new Option(par ? `${nom} · ${par}` : nom, `standard:${cle}`));
+}
+for (const famille of ['Standards', 'Blues', 'Bebop : Charlie Parker', 'John Coltrane', 'Sonny Rollins', 'Rhythm changes', 'Modal, latin et soul']) {
+  if (familles.has(famille)) styleGrille.append(familles.get(famille)!);
+}
 TONALITES_ECRITES.forEach((nom, ecrit) => tonaliteGrille.add(new Option(nom, String(ecrit))));
 
 function nouvelleGrille() {

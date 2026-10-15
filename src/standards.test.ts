@@ -7,7 +7,11 @@ const verifier = (ok: boolean, message: string) => {
   if (!ok) erreurs++;
 };
 
-const LONGUEURS: Record<string, number> = { misty: 32, 'autumn-leaves': 32, 'blue-bossa': 16, 'all-the-things': 36, 'blues-fa': 12, 'so-what': 32 };
+const LONGUEURS: Record<string, number> = {
+  misty: 32, 'autumn-leaves': 32, 'blue-bossa': 16, 'all-the-things': 36, 'blues-fa': 12, 'so-what': 32, 'giant-steps': 16,
+  cherokee: 64, 'funny-valentine': 36, ipanema: 40, 'st-thomas': 16, 'maiden-voyage': 32, 'rhythm-changes': 32, confirmation: 32,
+  'blue-train': 12, 'mr-pc': 12, stella: 32, 'another-you': 32, 'lady-bird': 16, 'tune-up': 16, 'song-for-my-father': 24,
+};
 for (const cle of Object.keys(STANDARDS)) {
   const g = grilleDuStandard(cle);
   const attendu = LONGUEURS[cle];
