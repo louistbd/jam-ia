@@ -335,8 +335,9 @@ marche.onclick = async () => {
         // Le décompte se fait entendre comme le métronome du mode Seul : « 1, 2, 3, 4 ».
         if (conduite?.decompte(Math.floor(n / 4) + 1)) clic(heure, n % 4 === 0, sortie);
       } else {
-        if (n % 4 === 0) harmonie.nouvelleMesure(Math.floor(n / 4) + 1, heure);
-        if (metronome.checked) clic(heure, n % 4 === 0, sortie);
+        // Seul : une mesure de décompte (toujours au clic), puis ta mesure 1.
+        if (n % 4 === 0 && n >= 4) harmonie.nouvelleMesure(Math.floor(n / 4), heure);
+        if (metronome.checked || n < 4) clic(heure, n % 4 === 0, sortie);
       }
       if (n % 64 === 63) journal.enregistrer(); // toutes les 16 mesures, au cas où l'onglet se ferme
       tempsProgrammes.push({ n, heure });
@@ -419,7 +420,7 @@ function afficherGrille(e: Ecoute | null) {
     for (let i = 0; i < 16; i++) {
       const m = mesures[i];
       const [premier, second] = m?.candidats ?? [];
-      const etat = session && m?.numero === mesureEntendue() ? ' courante' : '';
+      const etat = session && m?.numero === mesureEntendue() - 1 ? ' courante' : '';
       const detail = premier
         ? `sûr à ${Math.round(100 * premier.certitude)} %${second ? ` · sinon ${nomAccord(second.accord, gamme)}` : ''}`
         : m?.accord ? "pas assez de notes : l'accord d'avant" : '&nbsp;';
@@ -460,7 +461,7 @@ function afficher() {
       points.forEach((p, i) => p.classList.toggle('actif', i === tempsEntendu % 4));
     }
   }
-  const enDecompte = session !== null && conduite?.decompte(mesureEntendue());
+  const enDecompte = session !== null && (conduite ? conduite.decompte(mesureEntendue()) : mesureEntendue() < 2); // une mesure de décompte, dans tous les modes
   const pos = conduite instanceof ConduiteGrille && session ? conduite.position(mesureEntendue()) : null;
   $('mesure').textContent = !session || tempsEntendu < 0 ? '–' : enDecompte ? 'Décompte' : String(pos ? pos.mesure + 1 : mesureEntendue() - 1); // la mesure 1 vient après le décompte
   $('etat-session').textContent = marche.disabled ? 'Chargement des instruments…' : session ? enDecompte ? 'Décompte' : 'Session en cours' : 'Prêt à jouer';
@@ -477,9 +478,9 @@ function afficher() {
   const message = !session
     ? mode === 'jam'
       ? 'Un décompte, puis la batterie commence seule. Jouez : le groupe vous rejoint.'
-      : mode === 'grille' ? 'Une mesure de décompte, puis le groupe entre.' : 'Démarrez et jouez : vos accords apparaissent mesure par mesure.'
+      : mode === 'grille' ? 'Une mesure de décompte, puis le groupe entre.' : 'Un décompte, puis jouez : vos accords apparaissent mesure par mesure.'
     : enDecompte
-      ? `Un, deux, trois, quatre… ${mode === 'grille' ? 'La grille commence' : 'La batterie part'} à la mesure suivante.`
+      ? `Un, deux, trois, quatre… ${mode === 'grille' ? 'La grille commence' : mode === 'jam' ? 'La batterie part' : 'À vous'} à la mesure suivante.`
       : mode === 'seul'
         ? ecoute?.harmonie.gamme
           ? 'Votre jeu, mesure par mesure. Écoutez, explorez.'
