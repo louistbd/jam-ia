@@ -39,7 +39,7 @@ function jouer(graine: number, nbMesures: number) {
   for (let n = 0; n < 4 * nbMesures; n++) {
     const temps = n % 4, mesure = Math.floor(n / 4) + 1;
     const j: JeuDuBatteur = {
-      decompte: false, niveau: 'auto', intensite: 0.5, saxActif: mesure % 4 !== 0, finDePhrase: mesure % 4 === 1 && mesure > 1,
+      decompte: false, niveau: 'auto', intensite: 0.5, saxActif: mesure % 4 !== 0, finDePhrase: mesure % 4 === 1 && mesure > 1, repriseDePhrase: false,
       finDeSection: mesure % 8 === 0, placeDansSection: (mesure - 1) % 8, bpm: 140,
     };
     if (temps === 0) {

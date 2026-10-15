@@ -65,9 +65,10 @@ export function choisirMotif(densite: number, precedent: number, hasard = Math.r
   return i;
 }
 
-// Densité voulue : l'intensité du sax, en retrait quand il joue, plus présente quand il respire.
-export const densiteVoulue = (intensite: number, saxActif: boolean) =>
-  Math.min(1, saxActif ? 0.65 * intensite : 0.15 + intensite);
+// Densité voulue : l'intensité du sax, en retrait quand il joue (d'autant plus qu'il joue beaucoup de notes :
+// notesParMesure), plus présente quand il respire.
+export const densiteVoulue = (intensite: number, saxActif: boolean, notesParMesure = 0) =>
+  Math.min(1, saxActif ? 0.65 * intensite * (1 - 0.6 * Math.min(1, notesParMesure / 8)) : 0.15 + intensite);
 
 export type JeuDePiano = {
   n: number; // temps de la session
@@ -77,6 +78,7 @@ export type JeuDePiano = {
   gammeAu: (n: number) => number[];
   intensite: number;
   saxActif: boolean;
+  notesDuSax: number; // notes par mesure jouées par le sax
 };
 
 export class Piano {
@@ -99,7 +101,7 @@ export class Piano {
 
   jouerTemps(j: JeuDePiano) {
     const temps = j.n % 4;
-    if (temps === 0) this.motif = choisirMotif(densiteVoulue(j.intensite, j.saxActif), this.motif);
+    if (temps === 0) this.motif = choisirMotif(densiteVoulue(j.intensite, j.saxActif, j.notesDuSax), this.motif);
     for (const [t, d] of MOTIFS[this.motif]) {
       if (Math.floor(t) !== temps) continue;
       const surLeEt = t % 1 !== 0;

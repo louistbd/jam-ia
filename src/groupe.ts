@@ -39,6 +39,7 @@ export class Groupe {
   private intensite = 0; // intensité du sax, lissée : elle monte vite et redescend lentement
   private mesuresCalmes = 4; // mesures de suite au niveau 1 : à partir de 4, la basse passe en two-feel
   private tempsJoues = 0; // temps consécutifs où le sax a joué
+  private tempsMuets = 0; // temps consécutifs de silence du sax
   private ctx: AudioContext;
   private ecoute: Ecoute;
   private batterie: Batterie;
@@ -130,7 +131,9 @@ export class Groupe {
     // Réflexe : le sax joue-t-il, vient-il de finir une phrase (au moins trois temps de jeu) ?
     const saxActif = this.ctx.currentTime - this.ecoute.derniereActivite < SILENCE_DE_PHRASE;
     const finDePhrase = !saxActif && this.tempsJoues >= 3;
+    const repriseDePhrase = saxActif && this.tempsMuets >= 4;
     this.tempsJoues = saxActif ? this.tempsJoues + 1 : 0;
+    this.tempsMuets = saxActif ? 0 : this.tempsMuets + 1;
     const niveau = this.intensiteBatterie === 'auto' ? this.niveau(intensite) : this.intensiteBatterie;
     // Walking dès que ça monte ; retour au two-feel après quatre mesures calmes.
     if (n % 4 === 0) this.mesuresCalmes = niveau === 1 ? this.mesuresCalmes + 1 : 0;
@@ -142,7 +145,7 @@ export class Groupe {
     let coups: Coup[] = [];
     if (agent) {
       coups = agent.jouerTemps(n, heure, duree, {
-        decompte, niveau: this.intensiteBatterie, intensite, saxActif, finDePhrase, finDeSection, placeDansSection, bpm: 60 / duree,
+        decompte, niveau: this.intensiteBatterie, intensite, saxActif, finDePhrase, repriseDePhrase, finDeSection, placeDansSection, bpm: 60 / duree,
       });
     } else {
       this.batterie.jouerTemps(n, heure, duree, { niveau, decompte, finDeSection, saxActif, finDePhrase });
@@ -190,7 +193,7 @@ export class Groupe {
     }
     if (piano) {
       this.piano.jouerTemps({
-        n, heure, duree, accordAu, intensite, saxActif: saxActif || this.repondeur.enJeu !== null, // il s'efface pendant les réponses
+        n, heure, duree, accordAu, intensite, saxActif: saxActif || this.repondeur.enJeu !== null, notesDuSax: this.ecoute.densite, // il s'efface pendant les réponses
         gammeAu: (k) => gammeDeLAccord(c.accordAu(k) ?? accord, c.gammeAu(k)),
       });
     }

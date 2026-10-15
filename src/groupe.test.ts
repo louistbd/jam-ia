@@ -188,6 +188,7 @@ for (let i = 0; i < 200; i++) {
 }
 verifier(calmes >= 90 && intenses >= 90 && repetes === 0, `motifs : ${calmes} % aérés au calme, ${intenses} % denses à fond, ${repetes} répétition(s)`);
 verifier(densiteVoulue(0.6, true) < densiteVoulue(0.6, false), 'le piano se fait plus discret quand le sax joue');
+verifier(densiteVoulue(0.6, true, 8) < densiteVoulue(0.6, true, 2), 'et encore plus quand le sax joue beaucoup de notes');
 
 // 8. Batterie : figures de comping plus actives quand c'est intense, plus discrètes quand le sax joue.
 const coups = (niveau: 1 | 2 | 3, saxActif: boolean) => {

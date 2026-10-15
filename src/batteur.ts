@@ -22,7 +22,7 @@ const SONS: Record<string, string[][]> = {
   'tom aigu': [['oh_htom_center_vl3'], ['oh_htom_center_vl7'], ['oh_htom_center_vl11'], ['oh_htom_center_vl15']],
   'tom grave': [['oh_ltom_center_vl3'], ['oh_ltom_center_vl7'], ['oh_ltom_center_vl11'], ['oh_ltom_center_vl15']],
 };
-export const CERCLE = 2, FERME = 3, PIED = 4, OUVERT = 5, RIDE = 6; // places dans la liste des voix
+export const GROSSE_CAISSE = 0, CAISSE_CLAIRE = 1, CERCLE = 2, FERME = 3, PIED = 4, OUVERT = 5, RIDE = 6, CRASH = 8, TOM_AIGU = 9, TOM_GRAVE = 10; // places dans la liste des voix
 // Audace du tirage : en dessous de 1, le batteur s'en tient à ce qu'il juge le plus probable.
 // Mesuré avec src/batteur.test.ts : à 0,7, il lui arrive d'oublier son pied de charleston pour de bon.
 export const TEMPERATURE = 0.85;
@@ -44,6 +44,7 @@ export type JeuDuBatteur = {
   intensite: number; // intensité du sax, lissée (0 à 1)
   saxActif: boolean;
   finDePhrase: boolean; // le sax vient de se taire après une phrase
+  repriseDePhrase: boolean; // le sax reprend après au moins une mesure de silence
   finDeSection: boolean; // la mesure suivante ouvre une section
   placeDansSection: number; // mesures depuis le début de la section
   bpm: number;
@@ -145,6 +146,7 @@ export class Batteur {
   readonly reseau: Reseau;
   readonly tete: Tete;
   intention: Intention = { energie: 0.5, densite: 0.2, tenue: 0, break: false, pied: true };
+  private intensiteMesure = 0.5; // ton intensité au début de la mesure
   temperature = TEMPERATURE;
   private ctx: BaseAudioContext;
   private sortie: AudioNode;
@@ -183,7 +185,10 @@ export class Batteur {
       this.frapper(CERCLE, heure, temps === 0 ? 0.9 : 0.4);
       return [];
     }
-    if (temps === 0) this.intention = this.tete.choisir(j);
+    if (temps === 0) {
+      this.intention = this.tete.choisir(j);
+      this.intensiteMesure = j.intensite;
+    }
     const f = this.reseau.fiche;
     this.entree.set(this.precedente);
     this.entree.set(conditions(f, temps, j.bpm, this.intention, j.placeDansSection), f.sorties);
@@ -191,12 +196,30 @@ export class Batteur {
     this.precedente = grille;
     // Le réseau place les accents ; la nuance d'ensemble suit l'énergie voulue (il la suit mal tout seul :
     // il garde surtout la nuance de ce qu'il vient de jouer). Au carré : de Léger à Fort, environ 14 dB.
-    const pas = f.pas as number, dynamique = (this.intention.energie / this.tete.energieMediane) ** 2;
+    // Réflexe : d'un temps à l'autre, la nuance respire avec ton souffle (l'intention, elle, se décide à la mesure).
+    const souffle = Math.max(0.7, Math.min(1.35, 1 + 1.2 * (j.intensite - this.intensiteMesure)));
+    const pas = f.pas as number, dynamique = souffle * (this.intention.energie / this.tete.energieMediane) ** 2;
+    coups.push(...this.reflexes(j, pas, dynamique));
     coups
       .map((c) => ({ ...c, t: heure + ((c.pas + c.decalage) / pas) * duree }))
       .sort((a, b) => a.t - b.t)
       .forEach((c) => this.frapper(c.voix, c.t, c.nuance * dynamique));
     return coups;
+  }
+
+  // Réflexes du temps qui suit, comme un batteur qui écoute : il relance ta fin de phrase (caisse claire,
+  // toms ou un coup de grosse caisse sur le « et »), et salue ta reprise d'une cymbale. Pas à chaque fois.
+  private reflexes(j: JeuDuBatteur, pas: number, dynamique: number): Coup[] {
+    const coup = (voix: number, p: number, nuance: number): Coup => ({ voix, pas: p, nuance: nuance * dynamique, decalage: 0 });
+    if (j.repriseDePhrase && Math.random() < 0.6) return [coup(CRASH, 0, 0.75), coup(GROSSE_CAISSE, 0, 0.8)];
+    if (!j.finDePhrase || Math.random() < 0.4) return [];
+    const t = pas / 3; // triolets
+    const relances: Coup[][] = [
+      [coup(CAISSE_CLAIRE, 0, 0.45), coup(CAISSE_CLAIRE, t, 0.55), coup(CAISSE_CLAIRE, 2 * t, 0.7)],
+      [coup(CAISSE_CLAIRE, 2 * t, 0.7), coup(GROSSE_CAISSE, 2 * t, 0.75)],
+      [coup(TOM_AIGU, 0, 0.55), coup(TOM_AIGU, t, 0.6), coup(TOM_GRAVE, 2 * t, 0.7)],
+    ];
+    return relances[Math.floor(Math.random() * relances.length)];
   }
 
   // La nuance (au-delà de 1 : plus fort que tout ce qu'il a joué) choisit la couche (le timbre : un coup
