@@ -77,6 +77,8 @@ select { min-width: 0; max-width: 100%; padding: 8px 28px 8px 11px; border: 1px 
 .modes button:hover:not(:disabled):not(.actif) { background: var(--panneau-clair); }
 .choisir { align-self: center; flex: 0 0 auto; padding: 0 12px; color: var(--accent-clair); border-color: #6f63a4; background: var(--panneau); }
 .choisir .icone { width: 16px; }
+.sources { margin-left: auto; align-self: center; display: flex; gap: 6px; }
+.sources .choisir { cursor: pointer; }
 .reglages-grille { display: flex; align-items: center; flex-wrap: wrap; flex: 0 0 auto; gap: 8px 14px; min-width: 0; }
 .reglages-grille label { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .reglages-grille label > span { color: var(--doux); font-size: 12px; white-space: nowrap; }

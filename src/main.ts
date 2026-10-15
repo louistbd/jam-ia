@@ -251,7 +251,7 @@ function choisirPiste(fichier: File | null) {
   piste = fichier ? new Audio(URL.createObjectURL(fichier)) : null;
   ecoute?.fermer();
   ecoute = null; // recréée au prochain démarrage, sur la bonne source
-  $('nom-piste').textContent = fichier ? fichier.name.replace(/\.[^.]+$/, '') : 'Écouter une piste';
+  $('nom-piste').textContent = fichier ? fichier.name.replace(/\.[^.]+$/, '') : 'Jouer sur une piste audio';
   $('sans-piste').hidden = !fichier;
   $('etat-micro').textContent = 'Micro inactif';
   $('etat-micro').classList.remove('actif');
@@ -431,7 +431,7 @@ function afficherGrille(e: Ecoute | null) {
     $('titre-grille').textContent = 'Le fil de la session · accords du groupe';
     const jam = conduite instanceof ConduiteJam ? conduite : null;
     const gamme = e?.harmonie.gamme ?? null;
-    const mesures = (e?.harmonie.mesures ?? []).slice(-7).map((m) => ({ numero: m.numero, toi: m.accord }));
+    const mesures = (e?.harmonie.mesures ?? []).filter((m) => m.numero > 1).slice(-7).map((m) => ({ numero: m.numero, toi: m.accord })); // sans le décompte
     const suivante = mesureEntendue() + 1;
     if (session && jam?.accords.has(suivante) && !mesures.some((m) => m.numero === suivante)) mesures.push({ numero: suivante, toi: null });
     for (let i = 0; i < 8; i++) {
@@ -443,7 +443,7 @@ function afficherGrille(e: Ecoute | null) {
       const duGroupe = [jam?.accords.get(m.numero), jam?.milieux.get(m.numero)].filter((a): a is Accord => !!a);
       const etat = !session ? '' : m.numero === mesureEntendue() ? ' courante' : m.numero > mesureEntendue() ? ' suivante' : '';
       const deux = duGroupe.length > 1 ? ' deux' : '';
-      cases.push(`<div class="case${etat}${deux}"><small>${m.numero}</small><div>${duGroupe.length ? nomsAccords(duGroupe, gamme) : '–'}</div><em>${m.toi ? `vous : ${nomAccord(m.toi, gamme)}` : '&nbsp;'}</em></div>`);
+      cases.push(`<div class="case${etat}${deux}"><small>${m.numero - 1}</small><div>${duGroupe.length ? nomsAccords(duGroupe, gamme) : '–'}</div><em>${m.toi ? `vous : ${nomAccord(m.toi, gamme)}` : '&nbsp;'}</em></div>`);
     }
   }
   $('grille').innerHTML = cases.join('');
@@ -462,7 +462,7 @@ function afficher() {
   }
   const enDecompte = session !== null && conduite?.decompte(mesureEntendue());
   const pos = conduite instanceof ConduiteGrille && session ? conduite.position(mesureEntendue()) : null;
-  $('mesure').textContent = !session || tempsEntendu < 0 ? '–' : enDecompte ? 'Décompte' : String(pos ? pos.mesure + 1 : mesureEntendue());
+  $('mesure').textContent = !session || tempsEntendu < 0 ? '–' : enDecompte ? 'Décompte' : String(pos ? pos.mesure + 1 : mesureEntendue() - 1); // la mesure 1 vient après le décompte
   $('etat-session').textContent = marche.disabled ? 'Chargement des instruments…' : session ? enDecompte ? 'Décompte' : 'Session en cours' : 'Prêt à jouer';
   $('etat-session').classList.toggle('actif', session !== null);
   if (session) $('bpm').textContent = String(Math.round(session.horloge.bpm)); // le tempo du groupe, qui te suit
