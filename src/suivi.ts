@@ -9,6 +9,8 @@ const GAIN_PLACEMENT = 0.4; // part de l'écart rattrapée tout de suite
 const GAIN_TEMPO = 0.12; // part de l'écart qui devient un changement de tempo
 const APPRENTISSAGE = 0.01; // vitesse à laquelle ta façon de placer tes notes est apprise
 const LIBERTE = 0.25; // le groupe ne s'éloigne pas de plus de 25 % du tempo choisi
+const ZONE_CALME = 0.05; // fraction de temps : les petites imprécisions de tout musicien ne font pas bouger le tempo
+const PAS_MAX = 0.01; // le tempo bouge d'1 % au plus d'un temps à l'autre
 
 export class Suivi {
   base: number; // le tempo choisi
@@ -35,7 +37,8 @@ export class Suivi {
     ecarts.sort((a, b) => a - b);
     const e = ecarts[Math.floor(ecarts.length / 2)] - this.placement;
     this.placement += APPRENTISSAGE * e;
-    const suivi = Math.min(this.base * (1 + LIBERTE), Math.max(this.base * (1 - LIBERTE), bpm / (1 + GAIN_TEMPO * e)));
+    const correction = Math.abs(e) < ZONE_CALME ? 0 : Math.max(-PAS_MAX, Math.min(PAS_MAX, GAIN_TEMPO * e));
+    const suivi = Math.min(this.base * (1 + LIBERTE), Math.max(this.base * (1 - LIBERTE), bpm / (1 + correction)));
     return { bpm: suivi, decalage: GAIN_PLACEMENT * e * duree };
   }
 }

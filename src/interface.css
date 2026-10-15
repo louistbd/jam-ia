@@ -553,3 +553,8 @@ dialog::backdrop { background: #050815bd; backdrop-filter: blur(7px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
+
+/* Votre jeu : chaque jauge sur une ligne, l'étiquette à gauche de sa barre (le panneau reste net même petit). */
+.jauge { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 10px; }
+.jauge > span, .jauges .jauge > span { margin-bottom: 0; }
+#volume-piste { width: 90px; align-self: center; }

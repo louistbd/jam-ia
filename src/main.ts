@@ -226,6 +226,10 @@ $<HTMLSelectElement>('entree-trompette').onchange = (e) => {
   if (session?.groupe) session.groupe.repondeur.entreeTrompette = Number((e.target as HTMLSelectElement).value);
 };
 
+$<HTMLInputElement>('suivre').onchange = (e) => {
+  if (session && !(e.target as HTMLInputElement).checked) session.horloge.regler(bpm); // retour au tempo choisi
+};
+
 const volume = (musicien: (typeof MUSICIENS)[number]) => Number($<HTMLInputElement>(`volume-${musicien}`).value) / 100;
 for (const musicien of MUSICIENS) {
   $(`volume-${musicien}`).oninput = () => session?.groupe?.reglerVolume(musicien, volume(musicien));
@@ -247,7 +251,10 @@ function clic(heure: number, premier: boolean, sortie: AudioNode) {
 // Elle part juste après le décompte, programmée sur l'horloge audio comme le groupe.
 let piste: File | null = null;
 let sonPiste: AudioBuffer | null = null; // la piste décodée, au premier démarrage
-let entreePiste: GainNode | null = null; // ce que l'écoute analyse, et ce que tu entends
+let entreePiste: GainNode | null = null; // ce que l'écoute analyse
+let ecoutePiste: GainNode | null = null; // ce que tu entends (son volume ne change pas ce que l'appli entend)
+const volumePiste = $<HTMLInputElement>('volume-piste');
+volumePiste.oninput = () => ecoutePiste?.gain.setTargetAtTime(Number(volumePiste.value) / 100, ctx!.currentTime, 0.02);
 let lecture: AudioBufferSourceNode | null = null;
 function choisirPiste(fichier: File | null) {
   if (session) return;
@@ -256,7 +263,7 @@ function choisirPiste(fichier: File | null) {
   ecoute?.fermer();
   ecoute = null; // recréée au prochain démarrage, sur la bonne source
   $('nom-piste').textContent = fichier ? fichier.name.replace(/\.[^.]+$/, '') : 'Jouer sur une piste audio';
-  $('sans-piste').hidden = !fichier;
+  $('sans-piste').hidden = volumePiste.hidden = !fichier;
   $('etat-micro').textContent = 'Micro inactif';
   $('etat-micro').classList.remove('actif');
 }
@@ -289,7 +296,9 @@ marche.onclick = async () => {
         if (piste) {
           sonPiste = await ctx.decodeAudioData(await piste.arrayBuffer());
           entreePiste = ctx.createGain();
-          entreePiste.connect(ctx.destination);
+          ecoutePiste = ctx.createGain();
+          ecoutePiste.gain.value = Number(volumePiste.value) / 100;
+          ecoutePiste.connect(ctx.destination);
         }
         ecoute = await Ecoute.creer(ctx, entreePiste);
       } catch {
@@ -339,7 +348,7 @@ marche.onclick = async () => {
     const metronome = $<HTMLInputElement>('metronome');
     const horloge = new Horloge(ctx, bpm, (n, heure, duree) => {
       // Le groupe suit ton tempo, sauf quand tu travailles l'accélération (le tempo est alors imposé).
-      horloge.attaques = groupe && !accel.checked ? ecoute!.notesJouees : null;
+      horloge.attaques = groupe && !accel.checked && $<HTMLInputElement>('suivre').checked ? ecoute!.notesJouees : null;
       if (groupe) {
         groupe.jouerTemps(n, heure, duree);
         // Le décompte se fait entendre comme le métronome du mode Seul : « 1, 2, 3, 4 ».
@@ -354,6 +363,7 @@ marche.onclick = async () => {
         lecture = ctx!.createBufferSource();
         lecture.buffer = sonPiste;
         lecture.connect(entreePiste);
+        lecture.connect(ecoutePiste!);
         lecture.start(heure);
         lecture.onended = () => session && marche.click();
       }
