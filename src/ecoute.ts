@@ -43,16 +43,14 @@ export class Ecoute {
   private nbCalibrage = 0;
 
   // Même contexte audio que la batterie : les notes et les mesures partagent la même horloge.
-  // fichier : une piste audio de l'ordinateur, écoutée à la place du micro (et jouée dans le casque).
-  static async creer(ctx: AudioContext, fichier: HTMLAudioElement | null = null) {
+  // piste : l'entrée d'une piste audio de l'ordinateur, écoutée à la place du micro.
+  static async creer(ctx: AudioContext, piste: AudioNode | null = null) {
     if (!moduleCharge.has(ctx)) await ctx.audioWorklet.addModule(urlWorklet); // une fois par contexte
     moduleCharge.add(ctx);
     const noeud = new AudioWorkletNode(ctx, 'ecoute', { numberOfOutputs: 0 });
-    if (fichier) {
-      const source = ctx.createMediaElementSource(fichier);
-      source.connect(noeud);
-      source.connect(ctx.destination);
-      return new Ecoute(noeud, 0.01, () => source.disconnect());
+    if (piste) {
+      piste.connect(noeud);
+      return new Ecoute(noeud, 0.01, () => piste.disconnect());
     }
     const flux = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },

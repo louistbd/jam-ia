@@ -244,11 +244,15 @@ function clic(heure: number, premier: boolean, sortie: AudioNode) {
 }
 
 // Une piste audio de l'ordinateur, écoutée à la place du micro : pour entendre le groupe réagir sans jouer.
-let piste: HTMLAudioElement | null = null;
+// Elle part juste après le décompte, programmée sur l'horloge audio comme le groupe.
+let piste: File | null = null;
+let sonPiste: AudioBuffer | null = null; // la piste décodée, au premier démarrage
+let entreePiste: GainNode | null = null; // ce que l'écoute analyse, et ce que tu entends
+let lecture: AudioBufferSourceNode | null = null;
 function choisirPiste(fichier: File | null) {
   if (session) return;
-  if (piste) URL.revokeObjectURL(piste.src);
-  piste = fichier ? new Audio(URL.createObjectURL(fichier)) : null;
+  piste = fichier;
+  sonPiste = entreePiste = null;
   ecoute?.fermer();
   ecoute = null; // recréée au prochain démarrage, sur la bonne source
   $('nom-piste').textContent = fichier ? fichier.name.replace(/\.[^.]+$/, '') : 'Jouer sur une piste audio';
@@ -269,7 +273,8 @@ marche.onclick = async () => {
     session.sortie.gain.setTargetAtTime(0, ctx!.currentTime, 0.05);
     session.journal.enregistrer();
     ecoute!.journal = null;
-    piste?.pause();
+    lecture?.stop();
+    lecture = null;
     session = null;
     tempsProgrammes = [];
     tempsEntendu = tempsProgramme = -1;
@@ -281,9 +286,14 @@ marche.onclick = async () => {
     await ctx.resume();
     if (!ecoute) {
       try {
-        ecoute = await Ecoute.creer(ctx, piste);
+        if (piste) {
+          sonPiste = await ctx.decodeAudioData(await piste.arrayBuffer());
+          entreePiste = ctx.createGain();
+          entreePiste.connect(ctx.destination);
+        }
+        ecoute = await Ecoute.creer(ctx, entreePiste);
       } catch {
-        alert('Le micro n’est pas accessible. Autorisez-le dans le navigateur, puis réessayez.');
+        alert(piste ? 'Cette piste ne se lit pas : essayez un fichier mp3 ou wav.' : 'Le micro n’est pas accessible. Autorisez-le dans le navigateur, puis réessayez.');
         marche.disabled = false;
         marche.textContent = 'Démarrer';
         return;
@@ -339,6 +349,14 @@ marche.onclick = async () => {
         if (n % 4 === 0 && n >= 4) harmonie.nouvelleMesure(Math.floor(n / 4), heure);
         if (metronome.checked || n < 4) clic(heure, n % 4 === 0, sortie);
       }
+      // La piste part sur la mesure 1, juste après le décompte ; sa fin arrête la session.
+      if (n === 4 && sonPiste && entreePiste) {
+        lecture = ctx!.createBufferSource();
+        lecture.buffer = sonPiste;
+        lecture.connect(entreePiste);
+        lecture.start(heure);
+        lecture.onended = () => session && marche.click();
+      }
       if (n % 64 === 63) journal.enregistrer(); // toutes les 16 mesures, au cas où l'onglet se ferme
       tempsProgrammes.push({ n, heure });
       tempsProgramme = n;
@@ -346,11 +364,6 @@ marche.onclick = async () => {
       if (accel.checked && n > 0 && n % (4 * Number(accelMesures.value)) === 0) changerTempo(bpm + Number(accelPas.value));
     });
     horloge.demarrer();
-    if (piste) {
-      piste.currentTime = 0;
-      void piste.play();
-      piste.onended = () => session && marche.click(); // fin de la piste : fin de la session
-    }
     session = { horloge, groupe, sortie, journal };
     marche.disabled = false;
   }
