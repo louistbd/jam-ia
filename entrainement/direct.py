@@ -43,12 +43,13 @@ def charger(chemin=None):
 
 
 @torch.no_grad()
-def ecrire(moteur, passe, a_venir, debut: int, fin: int, instrument: int, se_taire=True, top_p=0.95):
+def ecrire(moteur, passe, a_venir, debut: int, fin: int, instrument: int, se_taire=True, tessiture=(0, 127), notes_max=64, top_p=0.95):
     """Écrit ce que joue `instrument` entre `debut` et `fin` (en centièmes de seconde).
 
     passe : le flux déjà joué (langage.entrelacer) ; a_venir : les contrôles pas encore lus, [(clé, jetons)…]
     triés. Le modèle peut aussi « se taire » (un REST) : rien n'est joué. Sans se_taire, il doit jouer : un
-    musicien resté muet plus d'une mesure s'enfermerait sinon dans le silence. Rend les notes écrites (jetons)."""
+    musicien resté muet plus d'une mesure s'enfermerait sinon dans le silence. tessiture : les notes permises ;
+    notes_max : au-delà, la mesure s'arrête (un musicien ne remplit pas tout). Rend les notes écrites (jetons)."""
     histoire = passe[-HISTOIRE_MAX:]  # HISTOIRE_MAX est un multiple de 3 : on coupe entre deux notes
     # Le modèle compte le temps sur 100 s au plus : on oublie ce qui date de plus de 75 s (une note du
     # soliste peut encore arriver, jouée trois mesures plus tôt).
@@ -65,7 +66,7 @@ def ecrire(moteur, passe, a_venir, debut: int, fin: int, instrument: int, se_tai
     moteur.oublier()
     logits = moteur.lire([ANTICIPATE] + relatif(histoire))
     permis = torch.full((MAX_NOTE + 1,), -float("inf"), device="cuda")
-    permis[128 * instrument:128 * (instrument + 1)] = 0
+    permis[128 * instrument + tessiture[0]:128 * instrument + tessiture[1] + 1] = 0
     permis[MAX_NOTE] = 0 if se_taire else -float("inf")  # REST : se taire
     ecrits, k = [], 0
 
@@ -81,7 +82,7 @@ def ecrire(moteur, passe, a_venir, debut: int, fin: int, instrument: int, se_tai
             lg[ordre[enlever]] = -float("inf")
         return de + int(torch.multinomial(F.softmax(lg, -1), 1))
 
-    while moteur.n + 6 < CONTEXTE:
+    while moteur.n + 6 < CONTEXTE and len(ecrits) < 3 * notes_max:
         while k < len(a_venir) and a_venir[k][0] <= dernier and moteur.n + 6 < CONTEXTE:
             for j in relatif(a_venir[k][1]):
                 logits = moteur.pas(j)

@@ -9,7 +9,7 @@ import { Echantillonneur } from './echantillons.ts';
 import { ENREGISTREES as NOTES_DE_PIANO } from './piano.ts';
 
 type Note = [number, number, number, number]; // début et durée (en temps), instrument, hauteur
-const CONTREBASSE = 32; // instrument General MIDI
+const PIANO = 0, CONTREBASSE = 32; // instruments General MIDI
 const AVANCE = 2; // mesures demandées d'avance
 const GRILLE_ANNONCEE = 8; // mesures de grille envoyées avec chaque demande (il lit la grille 5 s à l'avance)
 
@@ -97,7 +97,7 @@ export class Cerveau {
     if (t < this.ctx.currentTime) return; // arrivée trop tard : on ne joue pas en retard
     const nuance = Math.max(0.2, Math.min(1, 0.4 + 0.45 * this.intensite + 0.1 * (Math.random() - 0.5)));
     if (instrument === CONTREBASSE) this.basse.jouer(hauteur, t, longueur * duree, nuance, this.sorties.contrebasse);
-    // Son piano n'est pas joué pour l'instant (voir groupe.ts).
+    else if (instrument === PIANO) this.piano.jouer(hauteur, t, longueur * duree, 0.8 * nuance, this.sorties.piano);
   }
 
   // Ton sax depuis la dernière demande, en temps depuis le début de la grille ; une note dure jusqu'à la

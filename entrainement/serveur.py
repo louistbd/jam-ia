@@ -27,10 +27,14 @@ from anticipation.vocab import DUR_OFFSET, NOTE_OFFSET, TIME_OFFSET
 
 import langage as L
 from direct import BASE, charger, ecrire, version_actuelle
+from juge import noter
 
 PORT = 8765
 CH = 100  # centièmes de seconde : l'unité de temps du modèle
 MUSICIENS = (L.CONTREBASSE, L.PIANO)
+PROPOSITIONS = 3  # mesures proposées par le cerveau pour chaque musicien ; le juge garde la meilleure
+TESSITURE = {L.CONTREBASSE: (28, 60), L.PIANO: (43, 88)}
+NOTES_MAX = {L.CONTREBASSE: 8, L.PIANO: 20}
 
 verrou = threading.Lock()  # une seule écriture à la fois sur la carte graphique
 moteur = None
@@ -51,6 +55,17 @@ class Session:
     def centiemes(self, temps: float):
         return round(temps * self.par_temps * CH)
 
+    def juger(self, ecrits, k: int, instrument: int):
+        """La note du juge pour une mesure proposée (juge.py)."""
+        debut = k * self.mesure
+        notes = [(t - TIME_OFFSET - debut, d - DUR_OFFSET, (n - NOTE_OFFSET) % 128)
+                 for t, d, n in zip(ecrits[0::3], ecrits[1::3], ecrits[2::3])]
+        a = self.accords.get(k, [])
+        part = self.mesure / max(1, len(a))
+        accords = [(round(i * part), round((i + 1) * part), classes) for i, classes in enumerate(a)]
+        soliste = sum(1 for t, _, _, m in self.sax if m == k - 1)
+        return noter(notes, accords, instrument, self.mesure, soliste)
+
     def ecrire_mesure(self, k: int, accords, sax):
         self.accords.update({int(m): a for m, a in accords.items() if a})
         self.sax += [(self.centiemes(debut), self.centiemes(duree), int(midi), int(debut // 4)) for debut, duree, midi in sax]
@@ -63,7 +78,9 @@ class Session:
         for instrument, joue in self.joue.items():
             passe, a_venir = L.entrelacer(ops.pad(ops.sort(joue), k * self.mesure), controles)
             muet = not joue or k * self.mesure - max(joue[0::3]) + TIME_OFFSET >= self.mesure  # depuis une mesure
-            ecrits = ecrire(moteur, passe, a_venir, k * self.mesure, (k + 1) * self.mesure, instrument, se_taire=not muet)
+            propositions = [ecrire(moteur, passe, a_venir, k * self.mesure, (k + 1) * self.mesure, instrument, se_taire=not muet,
+                                   tessiture=TESSITURE[instrument], notes_max=NOTES_MAX[instrument]) for _ in range(PROPOSITIONS if self.mesure >= 150 else 2)]  # tempo rapide : deux, pour rester à l'heure
+            ecrits = max(propositions, key=lambda e: self.juger(e, k, instrument))
             joue += ecrits
             notes += [[(t - TIME_OFFSET) / CH / self.par_temps, (d - DUR_OFFSET) / CH / self.par_temps, *divmod(n - NOTE_OFFSET, 128)]
                       for t, d, n in zip(ecrits[0::3], ecrits[1::3], ecrits[2::3])]
@@ -108,7 +125,7 @@ def essai(chemin=None, nom=None):
     morceau = c.MORCEAUX["autumn"]
     grille = c.lire_grille(morceau["grille"])
     s = Session(morceau["tempo"])
-    accords = lambda m: [sorted({(r + n) % 12 for n in c.TYPES[t]}) for r, t in grille[m % len(grille)]]
+    accords = lambda m: [[(r + n) % 12 for n in c.TYPES[t]] for r, t in grille[m % len(grille)]]  # fondamentale d'abord
     notes, durees = [], []
     for k in range(16):
         t0 = time.time()

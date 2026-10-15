@@ -53,6 +53,7 @@ de OneDrive, dans `%USERPROFILE%\jam-ia`.
 | 13/10/2026 | Cerveau du trio | v0 | Rien de notre côté : le modèle de Stanford tel quel (Lakh MIDI, toutes musiques) | 70 à 77 % des notes dans l'accord, mais il recopie ses deux mesures d'intro. Une mesure écrite en 0,3 s. |
 | 14/10/2026 | Cerveau (contrebasse et piano) | v0, examen de départ | Rien : le modèle de Stanford, examiné sur 453 extraits de trios et 55 de solos qu'il ne connaît pas | Il devine la note exacte du pianiste 18 % du temps, celle du bassiste 36 % ; le moment exact (à 30 ms près) 56 % et 78 %. C'est la note à battre. |
 | 14/10/2026 | Cerveau (contrebasse et piano) | v1 | 41 h de trios (le piano de la Jazz Trio Database) et 5.5 h de solos avec contrebasse (Weimar Jazz Database), chacun dans 4 tonalités | piano : notes exactes 22 % → 32 %; contrebasse : notes exactes 33 % → 41 %. Entraîné en 1 h 50. |
+| 15/10/2026 | Cerveau (contrebasse et piano) | v1 + juge | Le juge (juge.py) choisit chaque mesure parmi trois propositions du cerveau | Autumn Leaves, 16 mesures : piano de 508 à 112 notes, de 79 % à 90 % dans l'accord, registre de 12-108 à 46-70 ; contrebasse de 58 % à 71 % dans l'accord. Une mesure écrite en 0,8 à 1,4 s. |
 
 La contrebasse et le piano « Règles » ne sont pas des IA : ils suivent des règles écrites à la main.
 

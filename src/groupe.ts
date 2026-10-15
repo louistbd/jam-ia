@@ -174,8 +174,8 @@ export class Groupe {
       reponse: this.repondeur.enJeu ?? undefined,
     });
     if (decompte || !accord) return;
-    // Le cerveau v1 joue la contrebasse ; son piano s'emballe (jusqu'à 50 notes par mesure, appris sur de
-    // mauvais exemples) : le piano garde ses règles et ses réponses tant qu'un cerveau ne fait pas mieux.
+    // Sur une grille, le cerveau joue la contrebasse et le piano (le juge choisit chaque mesure parmi trois) ;
+    // les réponses du piano et de la trompette restent des réflexes, par-dessus.
     const avecCerveau = this.cerveau !== null && !this.cerveau.enPanne;
     if (avecCerveau) {
       this.cerveau!.intensite = intensite;
@@ -191,7 +191,7 @@ export class Groupe {
         relance: niveau === 3,
       });
     }
-    if (piano) {
+    if (piano && !avecCerveau) {
       this.piano.jouerTemps({
         n, heure, duree, accordAu, intensite, saxActif: saxActif || this.repondeur.enJeu !== null, notesDuSax: this.ecoute.densite, // il s'efface pendant les réponses
         gammeAu: (k) => gammeDeLAccord(c.accordAu(k) ?? accord, c.gammeAu(k)),

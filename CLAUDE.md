@@ -79,3 +79,7 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   données, modèles, sessions). Pour refaire l'environnement depuis Claude : uv sync avec
   UV_PROJECT_ENVIRONMENT=%USERPROFILE%\jam-ia\venv et --python vers un Python hors AppData
   (%USERPROFILE%\.local\share\uv\python).
+- Cerveau, piano qui s'emballe (v1 : jusqu'à 55 notes par mesure, du grave extrême à l'aigu extrême) : le juge
+  (juge.py) note chaque mesure avec la théorie (notes de l'accord, notes à éviter, registre, densité, conduite
+  des voix) ; le cerveau en propose trois, on garde la meilleure, avec une tessiture et un nombre de notes
+  maximum (serveur.py). Mesuré sur Autumn Leaves : 112 notes au lieu de 508, 90 % dans l'accord.
