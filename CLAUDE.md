@@ -1,4 +1,4 @@
-# Projet : app de jam IA pour saxophone
+# Projet : Jami, l'app de jam IA pour saxophone
 
 ## Qui je suis
 - Je suis saxophoniste alto. Je ne suis pas développeur.

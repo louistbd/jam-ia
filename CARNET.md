@@ -1,4 +1,6 @@
-# Carnet de bord
+# Jami · Carnet de bord
+
+Jami (« jam » + « ami ») : ton groupe de jazz qui t'écoute et joue avec toi. Nom choisi le 16/10/2026.
 
 Ce carnet dit où en est le projet, comment il est rangé, et ce que vaut chaque version de nos IA.
 On y ajoute une ligne à chaque étape franchie et à chaque nouvelle version (l'atelier ajoute lui-même
