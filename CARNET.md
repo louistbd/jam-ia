@@ -28,6 +28,7 @@ notent ton avis dans le journal de la session.
 | Bloc | Ce qu'il fait | Où |
 | --- | --- | --- |
 | L'usine à données | Transforme des enregistrements en exemples d'entraînement : qui joue quoi, sur quels accords, avec quel soliste. | `entrainement/usine.py` |
+| L'usine audio | Prend de vrais enregistrements libres (Jamendo), sépare la contrebasse avec Demucs, trouve les temps, la basse et les accords, et trie. | `entrainement/usine_audio.py`, `oreille.py` |
 | L'atelier d'entraînement | Fait apprendre le cerveau sur la carte graphique, le note sur des morceaux qu'il n'a jamais entendus, publie chaque version. | `entrainement/atelier.py` |
 | Le cerveau en direct | Le cerveau qui joue avec toi : il écrit la contrebasse et le piano, mesure après mesure. | `entrainement/serveur.py`, `direct.py`, `moteur.py` |
 | La langue du cerveau | La façon d'écrire la musique pour le cerveau, la même à l'entraînement et en direct. | `entrainement/langage.py` |
@@ -77,7 +78,7 @@ déjà séparé les instruments et relevé les notes (étapes 2 à 4 du plan de 
 | --- | --- |
 | 0. Carnet de bord | Fait le 14/10/2026 |
 | 1. Choisir les données | Fait le 14/10 : 1 294 extraits de trios (Jazz Trio Database) et 456 solos (Weimar Jazz Database) |
-| 2 à 4. Séparer, transcrire, caler sur le tempo | Déjà fait par les chercheurs qui ont publié ces données |
+| 2 à 4. Séparer, transcrire, caler sur le tempo | Déjà fait par les chercheurs pour ces données ; le 17/10, notre propre usine audio le fait sur des enregistrements libres de Jamendo (contrebasse, temps, accords) |
 | 5. Contrôle qualité | Fait le 14/10 : 90 trios en 3/4 et 250 solos à la ligne de basse peu crédible écartés. Restent 41 h de piano et 5,5 h de contrebasse |
 | 6. Spécialiser l'IA | Prêt : à lancer avec `entrainer.bat` (essai de 12 pas réussi le 14/10) |
 | 7. Juger à l'oreille | Fait le 17/10 : écoute à l'aveugle (`comparer.bat`) et avis pendant le jeu |
