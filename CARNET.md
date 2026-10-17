@@ -16,6 +16,13 @@ moment : relancé, l'entraînement reprend où il en était. À la fin, la nouve
 au tableau des versions ci-dessous, avec son bulletin et un extrait à écouter, et l'appli la prend au prochain
 lancement de `lancer.bat`.
 
+## Juger à l'oreille
+
+Double-clique sur `comparer.bat` (appli fermée) : les deux dernières versions du cerveau jouent le même extrait,
+tirées au sort en A et B. Tu dis laquelle tu préfères, et on te dit qui était qui. Tes avis s'ajoutent à
+`%USERPROFILE%\jam-ia\essais\ecoutes.json`. Pendant le jeu, les boutons « J'aime » et « Pas ça » (touches J et N)
+notent ton avis dans le journal de la session.
+
 ## Comment le projet est rangé
 
 | Bloc | Ce qu'il fait | Où |
@@ -73,7 +80,7 @@ déjà séparé les instruments et relevé les notes (étapes 2 à 4 du plan de 
 | 2 à 4. Séparer, transcrire, caler sur le tempo | Déjà fait par les chercheurs qui ont publié ces données |
 | 5. Contrôle qualité | Fait le 14/10 : 90 trios en 3/4 et 250 solos à la ligne de basse peu crédible écartés. Restent 41 h de piano et 5,5 h de contrebasse |
 | 6. Spécialiser l'IA | Prêt : à lancer avec `entrainer.bat` (essai de 12 pas réussi le 14/10) |
-| 7. Juger à l'oreille | À faire, après ta première version |
+| 7. Juger à l'oreille | Fait le 17/10 : écoute à l'aveugle (`comparer.bat`) et avis pendant le jeu |
 | 8. La brancher pour de bon | Fait le 14/10 : sur une grille, le cerveau joue contrebasse et piano, le batteur IA la batterie, et tout suit les changements de tempo. Reste : suivre TON tempo quand tu accélères ou ralentis |
 | 9. Apprendre avec toi | À faire |
 
