@@ -1,4 +1,4 @@
-"""Écoute à l'aveugle : deux versions du cerveau jouent le même extrait (Autumn Leaves, 16 mesures), tirées au
+"""Écoute à l'aveugle : deux versions du cerveau jouent le même extrait (16 mesures d'un morceau tiré au sort), tirées au
 sort en A et B. Tu dis laquelle tu préfères, puis on te dit qui était qui. Chaque avis s'ajoute à
 %USERPROFILE%\\jam-ia\\essais\\ecoutes.json : c'est ton oreille qui juge les versions, pas seulement l'examen.
 
@@ -24,11 +24,14 @@ def comparer(a: str, b: str, choisir=input):
     if appli_ouverte():
         sys.exit("L'appli tourne encore (la fenêtre « Cerveau du groupe ») : ferme-la d'abord.")
     paire = random.sample([a, b], 2)
+    titre = random.choice(list(c.MORCEAUX))  # un morceau au hasard : une version peut briller sur l'un et pas l'autre
+    extraits = []
     for lettre, v in zip("AB", paire):
         print(f"{lettre} : l'extrait se prépare…")
-        mp3, _ = serveur.essai(BASE if v == "v0" else MODELES / v, f"aveugle-{lettre}")
+        mp3, _ = serveur.essai(BASE if v == "v0" else MODELES / v, f"aveugle-{lettre}", titre)
         mp3.with_suffix(".mid").unlink(missing_ok=True)  # son nom ne trahit rien, mais le MIDI ne sert pas ici
-    print(f"\nÉcoute les deux, dans l'ordre que tu veux : {c.ESSAIS}\\aveugle-A-autumn.mp3 et aveugle-B-autumn.mp3")
+        extraits.append(mp3.name)
+    print(f"\nÉcoute les deux, dans l'ordre que tu veux, dans {c.ESSAIS} : {extraits[0]} et {extraits[1]}")
     if os.name == "nt":
         os.startfile(c.ESSAIS)
     choix = ""
@@ -37,7 +40,7 @@ def comparer(a: str, b: str, choisir=input):
     prefere = {"A": paire[0], "B": paire[1], "=": "pareil"}[choix]
     print(f"A était {paire[0]}, B était {paire[1]}." + ("" if choix == "=" else f" Tu as préféré {prefere}."))
     ecoutes = json.loads(ECOUTES.read_text(encoding="utf-8")) if ECOUTES.exists() else []
-    ecoutes.append({"date": f"{datetime.now():%d/%m/%Y %H:%M}", "A": paire[0], "B": paire[1], "prefere": prefere})
+    ecoutes.append({"date": f"{datetime.now():%d/%m/%Y %H:%M}", "morceau": titre, "A": paire[0], "B": paire[1], "prefere": prefere})
     ECOUTES.write_text(json.dumps(ecoutes, ensure_ascii=False, indent=2), encoding="utf-8")
     return prefere
 

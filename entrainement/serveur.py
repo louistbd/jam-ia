@@ -122,8 +122,8 @@ class Accueil(BaseHTTPRequestHandler):
         pass
 
 
-def essai(chemin=None, nom=None):
-    """Autumn Leaves, 16 mesures, sans soliste : chaque mesure chronométrée, puis un mp3 dans
+def essai(chemin=None, nom=None, titre="autumn"):
+    """Autumn Leaves (ou un autre morceau de cerveau.MORCEAUX), 16 mesures, sans soliste : chaque mesure chronométrée, puis un mp3 dans
     %USERPROFILE%\\jam-ia\\essais, avec une batterie toute simple pour situer le tempo."""
     import cerveau as c
     from anticipation.convert import events_to_midi
@@ -131,7 +131,7 @@ def essai(chemin=None, nom=None):
     nom = nom or version_actuelle()[0]
     moteur = charger(chemin)
     torch.manual_seed(0)
-    morceau = c.MORCEAUX["autumn"]
+    morceau = c.MORCEAUX[titre]
     grille = c.lire_grille(morceau["grille"])
     s = Session(morceau["tempo"])
     accords = lambda m: [[(r + n) % 12 for n in c.TYPES[t]] for r, t in grille[m % len(grille)]]  # fondamentale d'abord
@@ -152,7 +152,7 @@ def essai(chemin=None, nom=None):
         ev += L.note(s.centiemes(debut), s.centiemes(duree), instrument, hauteur)
     ev = ops.sort(ev)
     c.ESSAIS.mkdir(parents=True, exist_ok=True)
-    sortie = c.ESSAIS / f"{nom}-autumn"
+    sortie = c.ESSAIS / f"{nom}-{titre}"
     events_to_midi(ev).save(sortie.with_suffix(".mid"))
     c.rendre(ev, sortie.with_suffix(".mp3"), 16 * s.mesure / CH + 2)
     return sortie.with_suffix(".mp3"), max(durees[1:])
