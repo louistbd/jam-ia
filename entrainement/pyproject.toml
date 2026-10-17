@@ -13,10 +13,12 @@ dependencies = [
   "tqdm",
   # Lire et écrire les sons (flac de la batterie, wav des essais à écouter).
   "soundfile>=0.12",
+  "demucs>=4.1",
 ]
 
 [tool.uv]
 package = false
+environments = ["sys_platform == 'win32'"]  # l'ordi de Vincent
 
 # PyTorch pour cartes NVIDIA (CUDA 12.6, compatible avec le pilote 561 de l'ordi de Vincent).
 [tool.uv.sources]

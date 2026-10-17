@@ -101,7 +101,8 @@ def basse(x, taux: int, plus_bas=38.0, plus_haut=400.0, seuil=0.3, duree_min=0.0
         if 0 < t < taille - 1:  # le creux exact, entre deux échantillons
             a, b, c = e[t - 1:t + 2]
             t = t + 0.5 * (a - c) / (a - 2 * b + c or 1)
-        hauteurs[i] = round(69 + 12 * np.log2(taux / t / 440))
+        if t > 0:
+            hauteurs[i] = round(69 + 12 * np.log2(taux / t / 440))
     # Une note commence à une attaque et garde la hauteur la plus entendue juste après (la tranche centrée sur
     # l'attaque entend encore la note d'avant : on commence à la lire 60 ms plus loin).
     force = attaques(x, taux)[:len(hauteurs)]
