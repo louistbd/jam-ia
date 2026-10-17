@@ -35,7 +35,7 @@ EXCLUS = ("electro", "hiphop", "lounge", "chillout", "pop", "rock", "ambient", "
 
 
 def choisir(nombre: int):
-    """Du jazz acoustique avec contrebasse, de 1 min 30 à 10 min, deux morceaux au plus par artiste."""
+    """Du jazz acoustique avec contrebasse, de 1 min 30 à 10 min, dix morceaux au plus par artiste (la liste en compte peu)."""
     liste = DOSSIER / "raw_30s_cleantags.tsv"
     if not liste.exists():
         urllib.request.urlretrieve(LISTE, liste)
@@ -47,7 +47,7 @@ def choisir(nombre: int):
             tags = " ".join(ligne[5:])
             if ("genre---jazz" in tags and ("instrument---bass" in tags or "instrument---doublebass" in tags)
                     and ("instrument---piano" in tags or "instrument---drums" in tags)
-                    and not any(x in tags for x in EXCLUS) and 90 < float(ligne[4]) < 600 and par_artiste[ligne[1]] < 2):
+                    and not any(x in tags for x in EXCLUS) and 90 < float(ligne[4]) < 600 and par_artiste[ligne[1]] < 10):
                 par_artiste[ligne[1]] += 1
                 choisis.append(int(ligne[0].removeprefix("track_")))
     return choisis[:nombre]
