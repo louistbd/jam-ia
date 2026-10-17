@@ -86,3 +86,7 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
 - Entraînement v2 disparu (15/10) : le journal de Windows montre l'ordinateur débranché et mis en veille à 17 h 17,
   35 min après le début, avant la première sauvegarde (elle attendait 15 min ET un examen). Garder l'empêchement de
   veille ne suffit pas : capot fermé, Windows dort quand même. Sauvegarde à chaque examen et journal.txt (atelier.py).
+- Usine audio (Jamendo) : l'étiquette « jazz » couvre du nu jazz, de l'electro jazz et du lounge, où la basse ne marche
+  pas sur les temps ; les exclure dans la liste (usine_audio.py, EXCLUS). La liste MTG-Jamendo compte peu d'artistes de
+  jazz acoustique : à deux morceaux par artiste, il n'en restait que 21. Demucs 4.1 n'a plus besoin de torchaudio ; son
+  modèle (84 Mo) est rangé dans %USERPROFILE%\.cache\huggingface.
