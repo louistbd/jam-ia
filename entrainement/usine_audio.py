@@ -4,7 +4,7 @@ Pour chaque morceau :
 1. on le télécharge depuis Jamendo (musique sous licence Creative Commons), choisi dans la liste publique
    MTG-Jamendo (Bogdanov et coll., 2019) : du jazz acoustique avec contrebasse, piano ou batterie ;
 2. Demucs (Défossez, licence MIT) sépare la contrebasse, la batterie et « le reste » (piano, souffleurs) ;
-3. l'oreille (oreille.py) trouve les temps sur la batterie et relève la ligne de contrebasse ;
+3. l'oreille (oreille.py) trouve les temps sur la batterie, relève la ligne de contrebasse et entend les accords ;
 4. le contrôle qualité dit s'il est gardé : tempo régulier, contrebasse bien présente, une note par temps
    environ (le jeu walking), dans le registre de la contrebasse.
 Tout se range dans %USERPROFILE%\\jam-ia\\donnees\\jamendo ; le bilan est dans rapport.md.
@@ -75,6 +75,8 @@ def analyser(numero: int, separateur):
         "notes_par_temps": round(len(notes) / max(1, len(temps)), 2),
         "registre": round(float(np.mean([28 <= m <= 60 for _, _, m in notes])) if notes else 0, 2),
         "notes": notes, "temps": [round(float(t), 2) for t in temps],
+        # Les 12 notes entendues à chaque temps (piano, souffleurs et basse) : de quoi deviner les accords.
+        "profils": np.round(oreille.profils(mono["other"] + mono["bass"], taux, temps), 3).tolist(),
     }
     fiche["verdict"] = juger(fiche)
     return fiche
@@ -100,8 +102,8 @@ def fabriquer(nombre=50):
     fiches = []
     for i, numero in enumerate(choisir(nombre)):
         sortie = DOSSIER / f"{numero}.json"
-        if sortie.exists():
-            fiches.append(json.loads(sortie.read_text(encoding="utf-8")))
+        if sortie.exists() and "profils" in (fiche := json.loads(sortie.read_text(encoding="utf-8"))):
+            fiches.append(fiche)
             continue
         t0 = time.time()
         try:
