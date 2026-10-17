@@ -128,6 +128,21 @@ def basse(x, taux: int, plus_bas=38.0, plus_haut=400.0, seuil=0.3, duree_min=0.0
     return notes
 
 
+def profils(x, taux: int, temps):
+    """Pour chaque temps, le poids de chacune des 12 notes (Do, Do#, Ré…) entre 55 et 2000 Hz : de quoi deviner
+    l'accord (usine.accord_de). Chaque profil est ramené à un total de 1 ; un temps muet reste à zéro."""
+    sortie = []
+    for debut, fin in zip(temps, temps[1:]):
+        bout = x[int(debut * taux):int(fin * taux)]
+        spectre = np.abs(np.fft.rfft(bout * np.hanning(len(bout)))) ** 2
+        f = np.fft.rfftfreq(len(bout), 1 / taux)
+        garde = (f > 55) & (f < 2000)
+        classe = np.round(69 + 12 * np.log2(f[garde] / 440)).astype(int) % 12
+        p = np.bincount(classe, spectre[garde], 12)
+        sortie.append(p / p.sum() if p.sum() > 1e-9 else p)
+    return np.array(sortie)
+
+
 def verifier():
     """Un trio fabriqué (les sons de l'appli, une salle) dont on connaît chaque note : l'oreille les retrouve ?"""
     import tempfile
@@ -168,6 +183,18 @@ def verifier():
           f"{100 * justes / len(vraies):.0f} % à l'octave près.")
     assert abs(bpm - tempo) / tempo < 0.03 and sur_le_temps > 0.9, "les temps ne sont pas retrouvés"
     assert exactes / len(vraies) > 0.7 and justes / len(vraies) > 0.9, "la basse n'est pas retrouvée"
+    import usine
+    grille = [(5, "m7"), (10, "7"), (3, "maj7"), (8, "maj7")]  # Fa-7, Sib7, Mibmaj7, Labmaj7 : une mesure chacun
+    ev = []
+    for m, (racine, type_) in enumerate(grille):
+        for i, n in enumerate(L.TYPES[type_]):
+            ev += L.note(cs(4 * m), cs(3.9), L.PIANO, 55 + (racine + n - 7) % 12 + (12 if i > 1 else 0))
+        ev += L.note(cs(4 * m), cs(1.8), L.CONTREBASSE, 24 + (racine - 4) % 12)  # rendu : hauteur % 24 + 28, donc la fondamentale
+    c.rendre(ev, dossier / "accords.wav", 16 * s + 1)
+    p = profils(c.lire(dossier / "accords.wav"), c.TAUX, np.arange(17) * s)
+    trouves = [usine.accord_de(p[4 * m:4 * m + 4].sum(0)) for m in range(len(grille))]
+    print(f"Accords : {trouves} (joués : {grille})")
+    assert sum(a == b for a, b in zip(trouves, grille)) >= 3, "les accords ne sont pas retrouvés"
     print("L'oreille entend juste.")
 
 
