@@ -41,8 +41,8 @@ ECHAUFFEMENT = 100
 EXAMEN = 250  # pas entre deux examens
 PATIENCE = 3  # examens sans progrès avant de s'arrêter
 BASSE_EN_PLUS = 3  # les exemples de contrebasse, bien moins nombreux, sont relus trois fois par époque
-SAUVEGARDE = 15 * 60  # secondes entre deux sauvegardes
 EN_COURS, MEILLEUR = MODELES / "en-cours", MODELES / "meilleur"
+JOURNAL = MODELES / "journal.txt"  # ce qui s'est passé, même si la fenêtre a été fermée
 ROLES = ("piano", "contrebasse", "soliste")
 
 
@@ -142,8 +142,15 @@ def pc(v: float):
     return f"{100 * v:.0f} %"
 
 
+def noter(texte: str):
+    """Écrit à l'écran et dans le journal, avec l'heure."""
+    tqdm.write(texte)
+    with JOURNAL.open("a", encoding="utf-8") as f:
+        f.write(f"{datetime.now():%d/%m %H:%M} {texte}\n")
+
+
 def afficher(titre, resultats):
-    tqdm.write(titre + " · ".join(f"{role} : notes {pc(r['notes'])}, placement {pc(r['placement'])}, erreur {r['erreur']:.3f}"
+    noter(titre + " · ".join(f"{role} : notes {pc(r['notes'])}, placement {pc(r['placement'])}, erreur {r['erreur']:.3f}"
                                    for role, r in resultats.items()))
 
 
@@ -163,6 +170,9 @@ def entrainer(essai=False):
         garde = np.concatenate([np.flatnonzero(rv == r)[:24] for r in range(len(ROLES))])
         xv, rv = xv[garde], rv[garde]
     MODELES.mkdir(parents=True, exist_ok=True)
+    rester_eveille(True)
+    if not essai:
+        noter("Début de l'entraînement.")
     torch.manual_seed(0)
     torch.backends.cuda.matmul.allow_tf32 = True
     reprise = not essai and (EN_COURS / "etat.pt").exists()
@@ -197,8 +207,7 @@ def entrainer(essai=False):
         afficher(f"  {depart} · ", etat["depart"])
     print(f"{len(x)} exemples ({len(indices)} lectures par époque, contrebasse relue {BASSE_EN_PLUS} fois), "
           f"{par_epoque} pas par époque, {EPOQUES} époques au plus, sur {torch.cuda.get_device_name(0)}.")
-    rester_eveille(True)
-    debut, enregistre, moyenne = time.time(), time.time(), None
+    debut, moyenne = time.time(), None
     secondes_avant = etat["secondes"]
     barre = tqdm(total=total, initial=etat["pas"], unit=" pas", dynamic_ncols=True)
     try:
@@ -214,7 +223,7 @@ def entrainer(essai=False):
             barre.set_postfix(erreur=f"{moyenne:.3f}", epoque=epoque + 1)
             if etat["pas"] == 20 and not essai:
                 reste = (total - etat["pas"]) * (time.time() - debut) / 20
-                tqdm.write(f"Fin au plus tard vers {(datetime.now() + timedelta(seconds=reste)):%H:%M} "
+                noter(f"Fin au plus tard vers {(datetime.now() + timedelta(seconds=reste)):%H:%M} "
                            f"(dans {duree(reste)}) ; il s'arrête plus tôt s'il ne progresse plus.")
             if essai or (etat["pas"] % EXAMEN and etat["pas"] < total):
                 continue
@@ -229,11 +238,13 @@ def entrainer(essai=False):
                 etat["sans_progres"] += 1
                 afficher(f"Pas {etat['pas']} · pas mieux ({etat['sans_progres']}/{PATIENCE}) · ", resultats)
             etat["fini"] = etat["sans_progres"] >= PATIENCE or etat["pas"] >= total
-            if etat["fini"] or time.time() - enregistre > SAUVEGARDE:
-                sauvegarder(modele, optimiseur, planning, etat)
-                enregistre = time.time()
+            sauvegarder(modele, optimiseur, planning, etat)  # à chaque examen : une coupure ne perd jamais plus de 250 pas
             if etat["fini"]:
                 break
+    except BaseException as e:
+        if not essai:
+            noter(f"Arrêt au pas {etat['pas']} : {type(e).__name__} {e}")
+        raise
     finally:
         barre.close()
         rester_eveille(False)
@@ -292,7 +303,7 @@ def publier(etat, rapport):
                     f"Entraîné en {bulletin['duree']}. |")
     shutil.rmtree(EN_COURS, ignore_errors=True)
     print("\n".join(lignes))
-    print(f"\nLa version {nom} est prête : l'appli la prendra au prochain lancement (lancer.bat).")
+    noter(f"La version {nom} est prête : l'appli la prendra au prochain lancement (lancer.bat).")
 
 
 def noter_au_carnet(ligne: str):

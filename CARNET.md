@@ -8,7 +8,9 @@ les versions qu'il entraîne).
 
 ## Entraîner le cerveau
 
-Double-clique sur `entrainer.bat`, ferme l'appli avant, et laisse l'ordinateur branché.
+Double-clique sur `entrainer.bat`, ferme l'appli avant, et laisse l'ordinateur branché, écran ouvert
+(capot fermé, Windows le met en veille et l'entraînement s'arrête). Ce qui s'est passé est noté heure par heure
+dans `%USERPROFILE%\jam-ia\modeles\cerveau\journal.txt`.
 Ta carte graphique travaille seule, quelques heures au plus (3 h 30 mesurées). Tu peux fermer la fenêtre à tout
 moment : relancé, l'entraînement reprend où il en était. À la fin, la nouvelle version (v1, v2…) s'ajoute
 au tableau des versions ci-dessous, avec son bulletin et un extrait à écouter, et l'appli la prend au prochain

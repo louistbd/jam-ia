@@ -10,7 +10,8 @@ if not exist "%PYTHON%" (
 )
 echo.
 echo  Ta carte graphique va apprendre au cerveau à jouer la contrebasse et le piano.
-echo  Laisse l'ordinateur branché sur secteur. Tu peux fermer cette fenêtre à tout moment :
+echo  Laisse l'ordinateur branché sur secteur et l'écran ouvert : capot fermé, Windows le met en veille.
+echo  Tu peux fermer cette fenêtre à tout moment :
 echo  relancé, l'entraînement reprend où il en était.
 echo.
 echo === 1. L'usine : préparer les exemples (une dizaine de minutes, la première fois) ===

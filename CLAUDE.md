@@ -83,3 +83,6 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   (juge.py) note chaque mesure avec la théorie (notes de l'accord, notes à éviter, registre, densité, conduite
   des voix) ; le cerveau en propose trois, on garde la meilleure, avec une tessiture et un nombre de notes
   maximum (serveur.py). Mesuré sur Autumn Leaves : 112 notes au lieu de 508, 90 % dans l'accord.
+- Entraînement v2 disparu (15/10) : le journal de Windows montre l'ordinateur débranché et mis en veille à 17 h 17,
+  35 min après le début, avant la première sauvegarde (elle attendait 15 min ET un examen). Garder l'empêchement de
+  veille ne suffit pas : capot fermé, Windows dort quand même. Sauvegarde à chaque examen et journal.txt (atelier.py).
