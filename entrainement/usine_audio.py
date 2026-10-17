@@ -95,6 +95,38 @@ def juger(f):
     return "gardé"
 
 
+def morceaux():
+    """Les fiches de l'usine audio, prêtes pour usine.py : la contrebasse relevée, sur les accords entendus.
+    Le temps 1 est celui où les accords changent le plus souvent ; un accord par demi-mesure (4/4 supposé)."""
+    import langage as L
+    import usine
+    for chemin in sorted(DOSSIER.glob("*.json")):
+        f = json.loads(chemin.read_text(encoding="utf-8"))
+        nom = f"Jamendo {f['numero']}"
+        if f["verdict"] != "gardé" or "profils" not in f:
+            yield nom, f["verdict"].removeprefix("écarté : ") if f["verdict"] != "gardé" else "pas d'accords relevés"
+            continue
+        temps, profils = np.array(f["temps"]), np.array(f["profils"])
+        par_temps = [usine.accord_de(profils[max(0, i - 1):i + 1].sum(0)) for i in range(len(profils))]
+        changements = [i for i in range(1, len(par_temps)) if par_temps[i] != par_temps[i - 1]]
+        un = max(range(4), key=lambda p: sum(i % 4 == p for i in changements))
+        t0 = temps[un]
+        c = lambda t: round(usine.CH * (t - t0))
+        accords = []
+        for i in range(un, len(profils) - 1, 2):
+            a = usine.accord_de(profils[i:i + 2].sum(0)) or (accords[-1][2] if accords else None)
+            if a is None:
+                continue
+            if accords and accords[-1][2] == a:
+                accords[-1][1] = c(temps[i + 2]) - accords[-1][0]
+            else:
+                accords.append([c(temps[i]), c(temps[i + 2]) - c(temps[i]), a])
+        accords = [(t, d, sorted({(a[0] + n) % 12 for n in L.TYPES[a[1]]})) for t, d, a in accords]
+        notes = [(c(debut), max(1, round(usine.CH * duree)), h) for debut, duree, h in f["notes"] if debut >= t0]
+        mesures = [c(t) for t in temps[un::4]]
+        yield usine.Morceau(nom, L.CONTREBASSE, notes, accords, [], mesures, c(temps[-1]), rare=True)
+
+
 def fabriquer(nombre=50):
     from demucs.api import Separator
     DOSSIER.mkdir(parents=True, exist_ok=True)

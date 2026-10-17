@@ -274,7 +274,10 @@ def publier(etat, rapport):
     sources = rapport["sources"]
     piano, basse = sources["Jazz Trio Database (piano)"], sources["Weimar Jazz Database (contrebasse)"]
     donnees = (f"{piano['heures']:.0f} h de trios (le piano de la Jazz Trio Database, accompagnement et main droite) "
-               f"et {basse['heures']} h de solos de la Weimar Jazz Database (soliste et contrebasse), dans plusieurs tonalités")
+               f"et {basse['heures']} h de solos de la Weimar Jazz Database (soliste et contrebasse)"
+               + (f", et {jamendo['heures']} h de jazz enregistré (Jamendo, contrebasse séparée par Demucs)"
+                  if (jamendo := sources.get("Jamendo (contrebasse séparée par Demucs)", {})).get("heures") else "")
+               + ", dans plusieurs tonalités")
     avant, apres = etat["depart"], etat["meilleur"]["examen"]
     print("Un extrait pour l'oreille : Autumn Leaves, 16 mesures…")
     try:

@@ -41,7 +41,7 @@ from reseau import DONNEES
 JTD = DONNEES / "jtd" / "jazz-trio-database-v02"
 WJAZZD = DONNEES / "wjazzd" / "wjazzd.db"
 SORTIE = DONNEES / "cerveau"
-VERSION = 3  # à changer quand la fabrication change : les exemples seront refaits
+VERSION = 4  # à changer quand la fabrication change : les exemples seront refaits
 TRANSPOSITIONS = 3
 BASSE_CREDIBLE = 0.75  # part des notes de basse dans l'accord, ou à un ton au plus de la note suivante
 CH = 100  # centièmes de seconde : l'unité de temps du modèle
@@ -278,6 +278,12 @@ def morceaux_wjazzd():
         yield Morceau(nom, L.SOLO, [(t, d, h) for t, d, h, _ in solo], accords, [], mesures, fin, rare=True)
 
 
+def morceaux_jamendo():
+    """Les enregistrements passés par l'usine audio (usine_audio.py), s'il y en a."""
+    import usine_audio
+    yield from usine_audio.morceaux()
+
+
 # ---------- L'usine ----------
 
 class Pile:
@@ -307,7 +313,8 @@ def fabriquer():
     piles = {(role, examen): Pile() for role in ROLES for examen in (False, True)}
     rapport = {"version": VERSION, "date": time.strftime("%d/%m/%Y %H:%M"), "sources": {}}
     for source, morceaux, total in (("Jazz Trio Database (piano)", morceaux_jtd, 2 * sum(1 for p in JTD.iterdir() if p.is_dir())),
-                                    ("Weimar Jazz Database (contrebasse)", morceaux_wjazzd, 2 * 456)):
+                                    ("Weimar Jazz Database (contrebasse)", morceaux_wjazzd, 2 * 456),
+                                    ("Jamendo (contrebasse séparée par Demucs)", morceaux_jamendo, None)):
         compte = {"gardés": 0, "heures": 0.0, "notes apprises": {}, "écartés": {}}
         vus = set()
         for m in tqdm(morceaux(), total=total, desc=source, unit=" morceau"):
