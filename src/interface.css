@@ -234,6 +234,10 @@ body[data-jeu="seul"] .jauges .titre-section { margin-bottom: 12px; }
 #marche.joue::before { width: 9px; height: 9px; border: none; border-radius: 1px; background: currentColor; }
 #marche.joue:hover:not(:disabled) { background: #512b45; border-color: #d87fa6; }
 #marche:disabled { opacity: .6; cursor: progress; }
+.avis { display: flex; gap: 6px; }
+.avis button { flex: 1; padding: 6px 8px; border: 1px solid var(--bord-doux); border-radius: 7px; background: none; color: var(--doux); font: inherit; font-size: 13px; transition: background .4s, color .4s; }
+.avis kbd { margin: 0 0 0 4px; }
+.avis button.vu { background: var(--accent); color: #0b1020; transition: none; }
 .raccourcis { color: var(--doux); font-size: 10px; text-align: center; }
 kbd { margin-right: 3px; padding: 1px 4px; border: 1px solid var(--bord-doux); border-radius: 3px; color: var(--doux); font: inherit; }
 

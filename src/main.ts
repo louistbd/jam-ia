@@ -386,10 +386,21 @@ marche.onclick = async () => {
     session = { horloge, groupe, sortie, journal };
     marche.disabled = false;
   }
+  $('avis').hidden = session === null;
   marche.textContent = session ? 'Arrêter' : 'Démarrer';
   marche.classList.toggle('joue', session !== null);
   boutonsMode.forEach((b) => (b.disabled = session !== null));
 };
+
+// Ton avis pendant le jeu, noté au journal sur le temps que tu entends.
+function donnerAvis(aime: boolean) {
+  if (!session) return;
+  session.journal.avis(ctx!.currentTime, tempsEntendu, aime);
+  const bouton = document.querySelector<HTMLElement>(`#avis [data-aime="${aime ? 1 : 0}"]`)!;
+  bouton.classList.add('vu');
+  requestAnimationFrame(() => requestAnimationFrame(() => bouton.classList.remove('vu')));
+}
+document.querySelectorAll<HTMLElement>('#avis button').forEach((b) => (b.onclick = () => donnerAvis(b.dataset.aime === '1')));
 
 // Les commandes de jeu laissent les champs et les dialogues utiliser leur clavier.
 document.addEventListener('click', (e) => {
@@ -401,6 +412,8 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     marche.click();
+  } else if (e.code === 'KeyJ' || e.code === 'KeyN') {
+    donnerAvis(e.code === 'KeyJ');
   } else if (!(e.target instanceof HTMLInputElement) && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
     e.preventDefault();
     changerTempo(bpm + (e.code === 'ArrowUp' ? 1 : -1));

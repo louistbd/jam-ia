@@ -57,7 +57,7 @@
       <footer class="transport" aria-label="Commandes de la session">
         <section class="tempo" aria-label="Tempo"><span class="etiquette">Tempo</span><div class="tempo-ligne"><button id="moins" class="rond" aria-label="Ralentir">−</button><div class="bpm"><span id="bpm" class="chiffres">120</span><small>BPM</small></div><button id="plus" class="rond" aria-label="Accélérer">+</button><button id="tap" class="bouton discret" title="Tapez plusieurs fois votre pulsation">Tap</button></div><input id="tempo" type="range" min="60" max="240" value="120" aria-label="Tempo" /></section>
         <section class="pulsation" aria-label="Pulsation et mesure"><div class="points" aria-hidden="true"><div class="point premier">1</div><div class="point">2</div><div class="point">3</div><div class="point">4</div></div><div class="mesure"><span class="etiquette">Mesure <span class="signature">· 4/4</span></span><strong id="mesure" class="chiffres">—</strong></div></section>
-        <div class="demarrage"><button id="marche">Démarrer</button><span class="raccourcis"><kbd>Espace</kbd> pour démarrer / arrêter</span></div>
+        <div class="demarrage"><button id="marche">Démarrer</button><div id="avis" class="avis" hidden><button data-aime="1">J’aime <kbd>J</kbd></button><button data-aime="0">Pas ça <kbd>N</kbd></button></div><span class="raccourcis"><kbd>Espace</kbd> pour démarrer / arrêter</span></div>
       </footer>
     </main>
     <dialog id="morceau" aria-labelledby="titre-morceau">
