@@ -201,15 +201,14 @@ export class Groupe {
       reponse: this.repondeur.enJeu ?? undefined,
     });
     if (decompte || !accord) return;
-    // Sur une grille, le cerveau joue la contrebasse et le piano (le juge choisit chaque mesure parmi trois) ;
-    // les réponses du piano et de la trompette restent des réflexes, par-dessus.
-    const avecCerveau = this.cerveau !== null && !this.cerveau.enPanne;
-    if (avecCerveau) {
+    // La contrebasse et le piano accompagnent toujours avec leurs règles (de vrais voicings, une vraie marche) :
+    // le cerveau, lui, accompagnait « n'importe comment » (Vincent, 19/10). Il ne joue que les solos du piano.
+    if (this.cerveau !== null && !this.cerveau.enPanne) {
       this.cerveau!.intensite = intensite;
       this.cerveau!.jouerTemps(n - this.premierTemps, heure, duree, saxActif);
     }
     const accordAu = (k: number) => c.accordAu(k);
-    if (contrebasse && !avecCerveau) {
+    if (contrebasse) {
       this.contrebasse.jouerTemps({
         temps: n % 4, heure, duree, accord, intensite,
         troncon: troncon(n, accordAu),
@@ -218,7 +217,7 @@ export class Groupe {
         relance: niveau === 3,
       });
     }
-    if (piano && !avecCerveau) {
+    if (piano) {
       this.piano.jouerTemps({
         n, heure, duree, accordAu, intensite, saxActif: saxActif || this.repondeur.enJeu !== null, notesDuSax: this.ecoute.densite, // il s'efface pendant les réponses
         gammeAu: (k) => gammeDeLAccord(c.accordAu(k) ?? accord, c.gammeAu(k)),

@@ -336,14 +336,11 @@ marche.onclick = async () => {
       $('aide-batterie').textContent = groupe.batteur ? 'Batteur IA · installe le swing' : 'Le batteur IA n’a pas pu se charger : batteur de secours';
       for (const musicien of MUSICIENS) groupe.reglerVolume(musicien, volume(musicien));
       groupe.repondeur.entreeTrompette = Number($<HTMLSelectElement>('entree-trompette').value);
-      // Sur une grille, la contrebasse et le piano sont joués par le cerveau IA, s'il est là et entraîné.
+      // Sur une grille, le cerveau IA (s'il est là) ne prend que les solos du piano dans tes silences.
       if (conduite instanceof ConduiteGrille) {
         groupe.partageDesSolos = $<HTMLSelectElement>('partage-solos').value as Groupe['partageDesSolos'];
         const version = await groupe.brancherCerveau(conduite, bpm);
-        const aide = version === null ? 'Règles de secours : lancez l’appli avec lancer.bat pour le cerveau IA'
-          : version === 'v0' ? 'Règles de secours : le cerveau IA n’est pas encore entraîné (entrainer.bat)'
-            : `Cerveau IA ${version} · vous écoute`;
-        $('aide-contrebasse').textContent = $('aide-piano').textContent = aide;
+        if (version && version !== 'v0') $('aide-piano').textContent = `Accompagne · solos du cerveau IA ${version}`;
       }
     }
     // Journal de la session (ton oui du 13 octobre) : de quoi apprendre plus tard à jouer avec toi.

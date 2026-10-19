@@ -82,7 +82,7 @@ class Session:
         controles = L.guide(grille) + L.soliste(self.sax, lambda m: m * self.mesure)
         notes = []
         for instrument, joue in self.joue.items():
-            if instrument == L.SOLO and not solo:
+            if instrument != L.SOLO or not solo:  # l'appli accompagne avec ses règles : seuls les solos lui servent
                 continue
             passe, a_venir = L.entrelacer(ops.pad(ops.sort(joue), k * self.mesure), controles)
             muet = not joue or k * self.mesure - max(joue[0::3]) + TIME_OFFSET >= self.mesure  # depuis une mesure
