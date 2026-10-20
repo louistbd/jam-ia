@@ -222,6 +222,12 @@ export class Batteur {
     return relances[Math.floor(Math.random() * relances.length)];
   }
 
+  // La fin du morceau : cymbale et grosse caisse ensemble, sur l'accord final.
+  finir(t: number) {
+    this.frapper(CRASH, t, 0.9);
+    this.frapper(GROSSE_CAISSE, t, 0.8);
+  }
+
   // La nuance (au-delà de 1 : plus fort que tout ce qu'il a joué) choisit la couche (le timbre : un coup
   // doux ne sonne pas comme un coup fort) et le volume, sur la courbe commune ; une prise au hasard.
   // Le charleston fermé ou au pied étouffe l'ouvert.

@@ -112,6 +112,11 @@ export class Contrebasse {
     return new Contrebasse(await Echantillonneur.creer(ctx, 'contrebasse', ENREGISTREES, ['a', 'b']), sortie);
   }
 
+  // La fin du morceau : la fondamentale dans le grave, laissée sonner.
+  finir(accord: Accord, t: number) {
+    this.sons.jouer(proche(accord.fondamentale, 33), t, 4, 0.85, this.sortie);
+  }
+
   jouerTemps(j: JeuDeBasse) {
     if (j.deuxTemps && j.troncon.pos % 2 === 1) return; // two-feel : rien sur 2 et 4
     const note = this.ligne.prochaine(j.accord, j.troncon, j.gamme, j.deuxTemps ? 2 : 1);

@@ -148,6 +148,12 @@ export class Batterie {
     }
   }
 
+  // La fin du morceau : cymbale et grosse caisse ensemble, sur l'accord final.
+  finir(t: number) {
+    this.jouer('crash', t, 0.6);
+    this.jouer('grosseCaisse', t, 0.6);
+  }
+
   // v de 0 à 1 : choisit la couche de nuance, puis une prise au hasard (pour ne pas sonner « machine »).
   // Chaque coup bouge de quelques millisecondes et d'un peu de nuance, comme sous de vraies baguettes.
   private jouer(instrument: Instrument, t: number, v: number) {

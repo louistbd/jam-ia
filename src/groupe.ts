@@ -9,7 +9,7 @@ import { Cerveau } from './cerveau';
 import { troncon, type Conduite, type ConduiteGrille } from './conduite';
 import { Contrebasse } from './contrebasse';
 import type { Ecoute } from './ecoute';
-import { ACCORDS, gammeDeLAccord } from './harmonie';
+import { ACCORDS, gammeDeLAccord, type Accord } from './harmonie';
 import type { Journal } from './journal';
 import { ENREGISTREES as NOTES_DE_PIANO, Piano } from './piano';
 import { Repondeur, type Voix } from './reponse';
@@ -223,6 +223,18 @@ export class Groupe {
         gammeAu: (k) => gammeDeLAccord(c.accordAu(k) ?? accord, c.gammeAu(k)),
       });
     }
+  }
+
+  // La fin, comme un vrai groupe : à « Arrêter », tout le monde tombe ensemble sur l'accord final (la tonique, en 6/9
+  // ou en mineur 6), avec une cymbale, et laisse sonner. n : le temps de la fin.
+  finir(n: number, heure: number) {
+    const g = this.conduite.gammeAu(n);
+    const mineur = g !== null && ['mineur', 'dorien', 'mineur harmonique', 'mineur mélodique', 'phrygien', 'locrien'].includes(g.type);
+    const accord: Accord | null = g ? { fondamentale: g.tonique, type: mineur ? 'm6' : '6' } : this.conduite.accordAu(n);
+    if (!accord) return;
+    (this.batteur ?? this.batterie).finir(heure);
+    this.contrebasse.finir(accord, heure);
+    this.piano.finir(accord, heure);
   }
 
   // Intensité du sax (0 à 1) → niveau du groupe, avec un écart entre montée et descente

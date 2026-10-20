@@ -283,9 +283,12 @@ $('sans-piste').onclick = () => {
 
 marche.onclick = async () => {
   if (session) {
-    // Arrêt : on coupe l'horloge et on éteint en douceur ce qui était déjà programmé.
+    // Arrêt : on coupe l'horloge ; le groupe finit sur l'accord final au temps suivant et le laisse sonner,
+    // puis tout s'éteint en douceur.
     session.horloge.arreter();
-    session.sortie.gain.setTargetAtTime(0, ctx!.currentTime, 0.05);
+    const fin = (tempsProgrammes.at(-1)?.heure ?? ctx!.currentTime) + 60 / bpm;
+    session.groupe?.finir(tempsProgramme + 1, fin);
+    session.sortie.gain.setTargetAtTime(0, session.groupe ? fin + 3 : ctx!.currentTime, session.groupe ? 0.8 : 0.05);
     session.journal.enregistrer();
     ecoute!.journal = null;
     lecture?.stop();

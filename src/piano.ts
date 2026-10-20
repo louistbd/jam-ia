@@ -111,6 +111,13 @@ export class Piano {
     return new Piano(ctx, await Echantillonneur.creer(ctx, 'piano', ENREGISTREES), sortie);
   }
 
+  // La fin du morceau : l'accord final aux deux mains (fondamentale et quinte en bas, le voicing au-dessus),
+  // égrené du grave à l'aigu, et laissé sonner.
+  finir(accord: Accord, t: number) {
+    const bas = 36 + accord.fondamentale;
+    [bas, bas + 7, ...voicing(accord, [], null)].forEach((h, i) => this.sons.jouer(h, t + 0.03 * i, 4, 0.3, this.sortie));
+  }
+
   // Appelée à chaque temps ; le piano joue par demi-mesures, sur le 1 et le 3.
   jouerTemps(j: JeuDePiano) {
     if (j.n % 2) return;
