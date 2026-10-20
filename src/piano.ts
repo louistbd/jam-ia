@@ -123,10 +123,11 @@ export class Piano {
       filtre.type = 'lowpass';
       filtre.frequency.value = 1500 + 4500 * j.intensite;
       filtre.connect(this.sortie);
-      const v = 0.12 + 0.13 * j.intensite;
-      // Les quatre notes à quelques millisecondes d'écart, comme sous de vrais doigts.
+      // Les contretemps et les anticipations sont appuyés, les accords sur le temps posés plus doucement.
+      const v = (0.12 + 0.13 * j.intensite) * (enAvance ? 1.2 : surLeEt ? 1.05 : 0.85);
+      // Les quatre notes à quelques millisecondes d'écart, comme sous de vrais doigts ; la note du haut chante un peu.
       notes.forEach((n, i) =>
-        this.sons.jouer(n, debut + i * 0.004 + Math.random() * 0.006, d * j.duree, v * (0.85 + 0.3 * Math.random()), filtre),
+        this.sons.jouer(n, debut + i * 0.004 + Math.random() * 0.006, d * j.duree, v * (i === 3 ? 1.1 : 0.95) * (0.85 + 0.3 * Math.random()), filtre),
       );
     }
   }
