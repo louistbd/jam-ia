@@ -12,17 +12,19 @@ export const ENREGISTREES = [48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
 const BAS = 50; // Ré3
 const HAUT = 77; // Fa5 : le médium, sans couvrir le sax
 
-// Demi-tons au-dessus de la fondamentale (absente). Forme A : la tierce en bas ; forme B : la septième en bas.
+// Demi-tons au-dessus de la fondamentale (absente), le vocabulaire d'un pianiste de jazz : formes A (tierce en bas)
+// et B (septième en bas), voicings en quartes (« So What »), couleurs 6/9 et 13. Une tension qui ne va pas avec la
+// gamme du moment est baissée d'un demi-ton : sur un V7 de mineur, le 9 devient ♭9 et le 13 devient ♭13.
 export const VOICINGS: Record<TypeAccord, number[][]> = {
-  maj7: [[4, 7, 11, 14], [11, 14, 16, 19]], // 3 5 7 9
-  '6': [[4, 7, 9, 14], [9, 14, 16, 19]], // 3 5 6 9
-  '7': [[4, 9, 10, 14], [10, 14, 16, 21]], // 3 13 ♭7 9
-  m7: [[3, 7, 10, 14], [10, 14, 15, 19]], // ♭3 5 ♭7 9
+  maj7: [[4, 7, 11, 14], [11, 14, 16, 19], [4, 9, 11, 14], [7, 11, 14, 16]], // 3 5 7 9 · 7 9 3 5 · 3 6 7 9 · 5 7 9 3
+  '6': [[4, 7, 9, 14], [9, 14, 16, 19], [4, 9, 14, 19]], // 3 5 6 9 · 6 9 3 5 · 3 6 9 5 (6/9 en quartes)
+  '7': [[4, 9, 10, 14], [10, 14, 16, 21], [4, 10, 14, 21], [10, 16, 21, 26]], // 3 13 ♭7 9 · ♭7 9 3 13 · 3 ♭7 9 13 · ♭7 3 13 9
+  m7: [[3, 7, 10, 14], [10, 14, 15, 19], [5, 10, 15, 19], [3, 10, 14, 17]], // ♭3 5 ♭7 9 · ♭7 9 ♭3 5 · « So What » · ♭3 ♭7 9 11
   m6: [[3, 7, 9, 14], [9, 14, 15, 19]], // ♭3 5 6 9
   'm(maj7)': [[3, 7, 11, 14], [11, 14, 15, 19]], // ♭3 5 7 9
-  'm7♭5': [[3, 6, 10, 12], [10, 12, 15, 18]], // ♭3 ♭5 ♭7 1
+  'm7♭5': [[3, 6, 10, 12], [10, 12, 15, 18], [6, 10, 15, 17]], // ♭3 ♭5 ♭7 1 · ♭5 ♭7 ♭3 11
   dim7: [[3, 6, 9, 12], [9, 12, 15, 18]],
-  '7sus4': [[5, 7, 10, 14], [10, 14, 17, 19]], // 4 5 ♭7 9
+  '7sus4': [[5, 7, 10, 14], [10, 14, 17, 19], [5, 10, 14, 19]], // 4 5 ♭7 9 · en quartes
 };
 
 // Rythmes d'une mesure, relevés chez de vrais pianistes (entrainement/comping.py, 119 000 mesures de la Jazz
@@ -33,7 +35,8 @@ const FOIS = COMPING.map((r) => r.fois);
 
 // Voicing de l'accord le plus proche du précédent (les voix bougent le moins possible).
 // gamme : notes de la gamme de l'accord ; une tension qui n'y est pas est baissée d'un demi-ton (♭9, ♭13).
-export function voicing(accord: Accord, gamme: number[], precedent: number[] | null) {
+// hasard : un peu de jeu, pour qu'il ne prenne pas toujours la même forme quand plusieurs enchaînent aussi bien.
+export function voicing(accord: Accord, gamme: number[], precedent: number[] | null, hasard = () => 0) {
   const tons = ACCORDS[accord.type].notes;
   const dans = (i: number) => gamme.includes((accord.fondamentale + i) % 12);
   let meilleur: number[] = [];
@@ -43,9 +46,10 @@ export function voicing(accord: Accord, gamme: number[], precedent: number[] | n
     for (let octave = 3; octave <= 6; octave++) {
       const notes = intervalles.map((i) => octave * 12 + accord.fondamentale + i);
       if (notes[0] < BAS || notes[3] > HAUT) continue;
-      const ecart = precedent
+      let ecart = precedent
         ? notes.reduce((s, n, k) => s + Math.abs(n - precedent[k]), 0)
         : Math.abs(notes[0] + notes[3] - 2 * 62);
+      ecart += 3 * hasard();
       if (ecart < ecartMin) [ecartMin, meilleur] = [ecart, notes];
     }
   }
@@ -112,7 +116,7 @@ export class Piano {
       if (enAvance) this.anticipe = j.n + 1;
       // Un poil derrière le temps, comme un pianiste qui accompagne détendu.
       const debut = j.heure + 0.012 + (surLeEt ? ratioSwing(60 / j.duree) * j.duree : 0);
-      const notes = voicing(accord, j.gammeAu(k), this.precedent);
+      const notes = voicing(accord, j.gammeAu(k), this.precedent, Math.random);
       this.precedent = notes;
       // Plus l'intensité est faible, plus le toucher est doux et le son feutré.
       const filtre = this.ctx.createBiquadFilter();
