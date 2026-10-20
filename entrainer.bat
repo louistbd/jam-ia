@@ -3,7 +3,9 @@ chcp 65001 >nul
 title Entraînement du cerveau du groupe
 cd /d "%~dp0entrainement"
 set PYTHONUTF8=1
-set PYTHON=%USERPROFILE%\jam-ia\venv\Scripts\python.exe
+rem Le Python de base, avec les paquets de l'environnement : Windows (Contrôle intelligent des applications) bloque le python.exe de l'environnement.
+set PYTHONPATH=%USERPROFILE%\jam-ia\venv\Lib\site-packages
+set PYTHON=%USERPROFILE%\.local\share\uv\python\cpython-3.12-windows-x86_64-none\python.exe
 if not exist "%PYTHON%" (
   echo L'environnement Python n'est pas installé : voir entrainement\LISEZMOI.md.
   goto fin
