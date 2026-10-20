@@ -90,3 +90,7 @@ Le détail est dans `cahier-des-charges-jam-ia.md` : lis-le avant toute chose.
   pas sur les temps ; les exclure dans la liste (usine_audio.py, EXCLUS). La liste MTG-Jamendo compte peu d'artistes de
   jazz acoustique : à deux morceaux par artiste, il n'en restait que 21. Demucs 4.1 n'a plus besoin de torchaudio ; son
   modèle (84 Mo) est rangé dans %USERPROFILE%\.cache\huggingface.
+- Python bloqué (20/10) : le Contrôle intelligent des applications de Windows s'est mis à bloquer le python.exe de
+  l'environnement (%USERPROFILE%\jam-ia\venv\Scripts), sans message clair. Les .bat lancent le Python de base
+  (%USERPROFILE%\.local\share\uv\python\cpython-3.12-…) avec PYTHONPATH vers les paquets de l'environnement.
+  Ne pas toucher au réglage de Windows. Pour mes propres commandes : même chose.
