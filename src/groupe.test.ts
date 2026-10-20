@@ -6,7 +6,7 @@ import { ConduiteGrille, ConduiteJam, troncon } from './conduite.ts';
 import { LigneDeBasse } from './contrebasse.ts';
 import { STYLES, genererGrille, type Grille, type StyleGrille } from './grilles.ts';
 import { Harmonie, accordsDeLaGamme, gammeDeLAccord, memeAccord, type Accord, type Gamme, type TypeGamme } from './harmonie.ts';
-import { choisirMotif, densiteVoulue, voicing } from './piano.ts';
+import { choisirMotif, densiteVoulue, MOTIFS, voicing } from './piano.ts';
 
 const NOMS = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 const nom = (a: Accord | null) => (a ? `${NOMS[a.fondamentale]}${a.type}` : '—');
@@ -182,8 +182,8 @@ let motif = 0, calmes = 0, intenses = 0, repetes = 0;
 for (let i = 0; i < 200; i++) {
   const m = choisirMotif(i < 100 ? 0.1 : 0.9, motif, hasard);
   if (m === motif) repetes++;
-  if (i < 100 && m <= 3) calmes++;
-  if (i >= 100 && m >= 4) intenses++;
+  if (i < 100 && MOTIFS[m].length <= 2) calmes++;
+  if (i >= 100 && MOTIFS[m].length >= 4) intenses++;
   motif = m;
 }
 verifier(calmes >= 90 && intenses >= 90 && repetes === 0, `motifs : ${calmes} % aérés au calme, ${intenses} % denses à fond, ${repetes} répétition(s)`);

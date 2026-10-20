@@ -1,10 +1,11 @@
 // Agent pianiste : accompagne avec de petits accords sans fondamentale (voicings A/B à quatre sons,
-// enchaînés au plus près), sur des rythmes tirés d'une banque de motifs classés du plus aéré au plus dense.
+// enchaînés au plus près), sur les rythmes de vrais pianistes de jazz, plus ou moins denses.
 // - Plus le sax est intense, plus le piano est dense ; quand le sax joue, il se met en retrait,
 //   quand le sax respire, il remplit l'espace.
 // - Un accord joué sur un « et » juste avant un changement annonce déjà l'accord suivant.
 import { ratioSwing } from './batterie.ts';
 import { Echantillonneur } from './echantillons.ts';
+import COMPING from './comping.json' with { type: 'json' };
 import { ACCORDS, memeAccord, type Accord, type TypeAccord } from './harmonie.ts';
 
 export const ENREGISTREES = [48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
@@ -24,17 +25,11 @@ export const VOICINGS: Record<TypeAccord, number[][]> = {
   '7sus4': [[5, 7, 10, 14], [10, 14, 17, 19]], // 4 5 ♭7 9
 };
 
-// Motifs d'une mesure : [temps (0 à 3, x.5 = croche « et » swinguée), durée en temps], du plus aéré au plus dense.
-export const MOTIFS: [number, number][][] = [
-  [[1.5, 1.5]],
-  [[3.5, 1.5]],
-  [[0, 0.6], [1.5, 1]], // Charleston
-  [[1, 0.5], [2.5, 1.2]],
-  [[0.5, 0.5], [2, 1.2]],
-  [[1, 0.4], [3, 0.4], [3.5, 1]],
-  [[0, 0.4], [1.5, 0.5], [2.5, 0.4], [3.5, 1]],
-  [[0.5, 0.4], [1.5, 0.4], [2, 0.4], [3, 0.4], [3.5, 0.8]],
-];
+// Rythmes d'une mesure, relevés chez de vrais pianistes (entrainement/comping.py, 119 000 mesures de la Jazz
+// Trio Database) : [temps (0 à 3, x.5 = croche « et » swinguée), durée en temps] pour chaque accord, et le nombre
+// de mesures où ce rythme revient.
+export const MOTIFS = COMPING.map((r) => r.motif as [number, number][]);
+const FOIS = COMPING.map((r) => r.fois);
 
 // Voicing de l'accord le plus proche du précédent (les voix bougent le moins possible).
 // gamme : notes de la gamme de l'accord ; une tension qui n'y est pas est baissée d'un demi-ton (♭9, ♭13).
@@ -57,12 +52,15 @@ export function voicing(accord: Accord, gamme: number[], precedent: number[] | n
   return meilleur;
 }
 
-// Motif de la mesure selon la densité voulue (0 à 1), jamais deux fois le même de suite.
+// Rythme de la mesure : la densité voulue (0 à 1) donne le nombre d'accords (1 à 5, avec un peu de jeu) ;
+// parmi les rythmes de vrais pianistes qui en ont autant, on tire au sort selon leur fréquence, jamais deux fois
+// le même de suite.
 export function choisirMotif(densite: number, precedent: number, hasard = Math.random) {
-  const max = MOTIFS.length - 1;
-  let i = Math.round(Math.min(max, Math.max(0, densite * max + (hasard() - 0.5) * 2.5)));
-  if (i === precedent) i = i === max ? i - 1 : i + 1;
-  return i;
+  const accords = Math.max(1, Math.min(5, Math.round(1 + 4 * densite + (hasard() - 0.5) * 1.5)));
+  const candidats = MOTIFS.flatMap((m, i) => (m.length === accords && i !== precedent ? [i] : []));
+  let r = hasard() * candidats.reduce((s, i) => s + FOIS[i], 0);
+  for (const i of candidats) if ((r -= FOIS[i]) < 0) return i;
+  return candidats[candidats.length - 1];
 }
 
 // Densité voulue : l'intensité du sax, en retrait quand il joue (d'autant plus qu'il joue beaucoup de notes :
