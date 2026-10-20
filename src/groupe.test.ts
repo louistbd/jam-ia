@@ -5,8 +5,8 @@ import { FIGURES, choisirFigure } from './batterie.ts';
 import { ConduiteGrille, ConduiteJam, troncon } from './conduite.ts';
 import { LigneDeBasse } from './contrebasse.ts';
 import { STYLES, genererGrille, type Grille, type StyleGrille } from './grilles.ts';
-import { Harmonie, accordsDeLaGamme, gammeDeLAccord, memeAccord, type Accord, type Gamme, type TypeGamme } from './harmonie.ts';
-import { choisirMotif, densiteVoulue, MOTIFS, voicing } from './piano.ts';
+import { ACCORDS, Harmonie, accordsDeLaGamme, gammeDeLAccord, memeAccord, type Accord, type Gamme, type TypeGamme } from './harmonie.ts';
+import { densiteVoulue, fragment, voicing } from './piano.ts';
 
 const NOMS = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 const nom = (a: Accord | null) => (a ? `${NOMS[a.fondamentale]}${a.type}` : '—');
@@ -177,16 +177,25 @@ const mi7: Accord = { fondamentale: 4, type: '7' };
 const mi7Notes = voicing(mi7, gammeDeLAccord(mi7, { tonique: 9, type: 'mineur harmonique' }), null).map((n) => NOMS[n % 12]);
 verifier(mi7Notes.includes('Fa') && mi7Notes.includes('Do'), `Mi7 en La mineur harmonique prend ♭9 et ♭13 : ${mi7Notes.join(' ')}`);
 
-// 7. Rythmes du piano : aérés quand c'est calme, denses quand c'est intense, en retrait quand le sax joue.
-let motif = 0, calmes = 0, intenses = 0, repetes = 0;
-for (let i = 0; i < 200; i++) {
-  const m = choisirMotif(i < 100 ? 0.1 : 0.9, motif, hasard);
-  if (m === motif) repetes++;
-  if (i < 100 && MOTIFS[m].length <= 2) calmes++;
-  if (i >= 100 && MOTIFS[m].length >= 4) intenses++;
-  motif = m;
+// 7. Les mains de vrais pianistes : justes sur la grille, dans le médium, bien enchaînées, plus denses quand c'est intense.
+let centre = 62, horsGamme = 0, horsRegistre = 0, saut = 0, attaquesCalme = 0, attaquesIntense = 0;
+for (let i = 0; i < 120; i++) {
+  const a = deuxCinqUn[i % 3];
+  const gamme = gammeDeLAccord(a, doM);
+  const f = fragment(a, gamme, i < 60 ? 0.1 : 0.9, centre, hasard)!;
+  const permises = [...ACCORDS[a.type].notes.map((n) => (a.fondamentale + n) % 12), ...gamme];
+  horsGamme += f.filter(([, , h]) => !permises.includes(h % 12)).length;
+  horsRegistre += f.filter(([, , h]) => h < 48 || h > 81).length;
+  const nouveau = f.reduce((s, n) => s + n[2], 0) / f.length;
+  saut += Math.abs(nouveau - centre) / 120;
+  centre = nouveau;
+  const attaques = new Set(f.map(([p]) => Math.round(p * 6))).size;
+  if (i < 60) attaquesCalme += attaques / 60;
+  else attaquesIntense += attaques / 60;
 }
-verifier(calmes >= 90 && intenses >= 90 && repetes === 0, `motifs : ${calmes} % aérés au calme, ${intenses} % denses à fond, ${repetes} répétition(s)`);
+verifier(horsGamme === 0 && horsRegistre === 0, `fragments de pianistes : ${horsGamme} note(s) hors de l'accord et de la gamme, ${horsRegistre} hors du médium`);
+verifier(saut < 4, `les mains bougent peu : ${saut.toFixed(1)} demi-ton(s) en moyenne d'un fragment à l'autre`);
+verifier(attaquesCalme < attaquesIntense, `plus dense quand c'est intense : ${attaquesCalme.toFixed(1)} puis ${attaquesIntense.toFixed(1)} attaques par demi-mesure`);
 verifier(densiteVoulue(0.6, true) < densiteVoulue(0.6, false), 'le piano se fait plus discret quand le sax joue');
 verifier(densiteVoulue(0.6, true, 8) < densiteVoulue(0.6, true, 2), 'et encore plus quand le sax joue beaucoup de notes');
 

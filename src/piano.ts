@@ -1,11 +1,12 @@
-// Agent pianiste : accompagne avec de petits accords sans fondamentale (voicings A/B à quatre sons,
-// enchaînés au plus près), sur les rythmes de vrais pianistes de jazz, plus ou moins denses.
+// Agent pianiste : il accompagne avec les mains de vrais pianistes de jazz. Chaque demi-mesure, il rejoue un
+// fragment de main gauche relevé dans la Jazz Trio Database (entrainement/mains.py) : les notes de l'accord, leur
+// placement exact (swing, jeu en avance ou en arrière), leur durée et leur toucher, transposés sur ta grille.
+// - Le fragment est choisi pour l'accord du moment, dans la gamme du moment, près du registre du précédent
+//   (les mains bougent peu) et plus ou moins dense selon le sax.
 // - Plus le sax est intense, plus le piano est dense ; quand le sax joue, il se met en retrait,
 //   quand le sax respire, il remplit l'espace.
-// - Un accord joué sur un « et » juste avant un changement annonce déjà l'accord suivant.
-import { ratioSwing } from './batterie.ts';
 import { Echantillonneur } from './echantillons.ts';
-import COMPING from './comping.json' with { type: 'json' };
+import MAINS from './mains.json' with { type: 'json' };
 import { ACCORDS, memeAccord, type Accord, type TypeAccord } from './harmonie.ts';
 
 export const ENREGISTREES = [48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
@@ -27,11 +28,9 @@ export const VOICINGS: Record<TypeAccord, number[][]> = {
   '7sus4': [[5, 7, 10, 14], [10, 14, 17, 19], [5, 10, 14, 19]], // 4 5 ♭7 9 · en quartes
 };
 
-// Rythmes d'une mesure, relevés chez de vrais pianistes (entrainement/comping.py, 119 000 mesures de la Jazz
-// Trio Database) : [temps (0 à 3, x.5 = croche « et » swinguée), durée en temps] pour chaque accord, et le nombre
-// de mesures où ce rythme revient.
-export const MOTIFS = COMPING.map((r) => r.motif as [number, number][]);
-const FOIS = COMPING.map((r) => r.fois);
+// Note de vrai pianiste : placement et durée en temps depuis le début de la demi-mesure, hauteur, toucher (0 à 1).
+export type NoteDeMain = [number, number, number, number];
+const BANQUE = MAINS as unknown as Record<string, NoteDeMain[][]>; // hauteurs écrites depuis la fondamentale de l'accord
 
 // Voicing de l'accord le plus proche du précédent (les voix bougent le moins possible).
 // gamme : notes de la gamme de l'accord ; une tension qui n'y est pas est baissée d'un demi-ton (♭9, ♭13).
@@ -56,15 +55,28 @@ export function voicing(accord: Accord, gamme: number[], precedent: number[] | n
   return meilleur;
 }
 
-// Rythme de la mesure : la densité voulue (0 à 1) donne le nombre d'accords (1 à 5, avec un peu de jeu) ;
-// parmi les rythmes de vrais pianistes qui en ont autant, on tire au sort selon leur fréquence, jamais deux fois
-// le même de suite.
-export function choisirMotif(densite: number, precedent: number, hasard = Math.random) {
-  const accords = Math.max(1, Math.min(5, Math.round(1 + 4 * densite + (hasard() - 0.5) * 1.5)));
-  const candidats = MOTIFS.flatMap((m, i) => (m.length === accords && i !== precedent ? [i] : []));
-  let r = hasard() * candidats.reduce((s, i) => s + FOIS[i], 0);
-  for (const i of candidats) if ((r -= FOIS[i]) < 0) return i;
-  return candidats[candidats.length - 1];
+// Un fragment de vrai pianiste pour l'accord, transposé : ses notes vont avec l'accord et la gamme du moment, son
+// nombre d'attaques est proche de la densité voulue (0 à 1), et il reste près du registre du précédent (centre :
+// sa hauteur moyenne). null si aucun ne convient (le piano joue alors un voicing écrit).
+export function fragment(accord: Accord, gamme: number[], densite: number, centre: number, hasard = Math.random): NoteDeMain[] | null {
+  const banque = BANQUE[accord.type];
+  if (!banque?.length) return null;
+  const permises = new Set([...ACCORDS[accord.type].notes.map((n) => (accord.fondamentale + n) % 12), ...gamme]);
+  const voulues = 0.5 + 2.5 * densite; // attaques par demi-mesure
+  let meilleur: NoteDeMain[] | null = null;
+  let coutMin = Infinity;
+  for (let essai = 0; essai < 60; essai++) {
+    const f = banque[Math.floor(hasard() * banque.length)];
+    if (!f.every(([, , h]) => permises.has((h + accord.fondamentale) % 12))) continue;
+    const moyenne = accord.fondamentale + f.reduce((s, n) => s + n[2], 0) / f.length;
+    const octave = 12 * Math.round((centre - moyenne) / 12);
+    const notes = f.map(([p, d, h, v]): NoteDeMain => [p, d, h + accord.fondamentale + octave, v]);
+    if (Math.min(...notes.map((n) => n[2])) < BAS - 2 || Math.max(...notes.map((n) => n[2])) > HAUT + 4) continue;
+    const attaques = new Set(f.map(([p]) => Math.round(p * 6))).size;
+    const cout = Math.abs(attaques - voulues) + Math.abs(moyenne + octave - centre) / 3 + hasard();
+    if (cout < coutMin) [coutMin, meilleur] = [cout, notes];
+  }
+  return meilleur;
 }
 
 // Densité voulue : l'intensité du sax, en retrait quand il joue (d'autant plus qu'il joue beaucoup de notes :
@@ -84,9 +96,7 @@ export type JeuDePiano = {
 };
 
 export class Piano {
-  private motif = 0;
-  private precedent: number[] | null = null;
-  private anticipe = -1; // temps dont l'accord a déjà été joué en avance
+  private centre = 62; // hauteur moyenne du dernier fragment : les mains bougent peu
   private ctx: BaseAudioContext;
   private sons: Echantillonneur;
   private sortie: AudioNode;
@@ -101,34 +111,29 @@ export class Piano {
     return new Piano(ctx, await Echantillonneur.creer(ctx, 'piano', ENREGISTREES), sortie);
   }
 
+  // Appelée à chaque temps ; le piano joue par demi-mesures, sur le 1 et le 3.
   jouerTemps(j: JeuDePiano) {
-    const temps = j.n % 4;
-    if (temps === 0) this.motif = choisirMotif(densiteVoulue(j.intensite, j.saxActif, j.notesDuSax), this.motif);
-    for (const [t, d] of MOTIFS[this.motif]) {
-      if (Math.floor(t) !== temps) continue;
-      const surLeEt = t % 1 !== 0;
-      if (!surLeEt && this.anticipe === j.n) continue; // déjà joué en avance : on le laisse sonner
-      const suivant = j.accordAu(j.n + 1);
-      const enAvance = surLeEt && suivant !== null && !memeAccord(suivant, j.accordAu(j.n));
-      const k = enAvance ? j.n + 1 : j.n;
-      const accord = j.accordAu(k);
-      if (!accord) continue;
-      if (enAvance) this.anticipe = j.n + 1;
-      // Un poil derrière le temps, comme un pianiste qui accompagne détendu.
-      const debut = j.heure + 0.012 + (surLeEt ? ratioSwing(60 / j.duree) * j.duree : 0);
-      const notes = voicing(accord, j.gammeAu(k), this.precedent, Math.random);
-      this.precedent = notes;
-      // Plus l'intensité est faible, plus le toucher est doux et le son feutré.
-      const filtre = this.ctx.createBiquadFilter();
-      filtre.type = 'lowpass';
-      filtre.frequency.value = 1500 + 4500 * j.intensite;
-      filtre.connect(this.sortie);
-      // Les contretemps et les anticipations sont appuyés, les accords sur le temps posés plus doucement.
-      const v = (0.12 + 0.13 * j.intensite) * (enAvance ? 1.2 : surLeEt ? 1.05 : 0.85);
-      // Les quatre notes à quelques millisecondes d'écart, comme sous de vrais doigts ; la note du haut chante un peu.
-      notes.forEach((n, i) =>
-        this.sons.jouer(n, debut + i * 0.004 + Math.random() * 0.006, d * j.duree, v * (i === 3 ? 1.1 : 0.95) * (0.85 + 0.3 * Math.random()), filtre),
-      );
+    if (j.n % 2) return;
+    const accord = j.accordAu(j.n);
+    if (!accord) return;
+    const gamme = j.gammeAu(j.n);
+    let notes = fragment(accord, gamme, densiteVoulue(j.intensite, j.saxActif, j.notesDuSax), this.centre);
+    if (!notes) notes = voicing(accord, gamme, null).map((h): NoteDeMain => [0, 1.5, h, 0.5]);
+    // Si l'accord change à la demi-mesure suivante, ce qui sonnerait juste avant serait déjà faux.
+    const suivant = j.accordAu(j.n + 2);
+    if (suivant && !memeAccord(suivant, accord)) notes = notes.filter(([p]) => p < 1.85);
+    if (!notes.length) return;
+    this.centre = notes.reduce((s, n) => s + n[2], 0) / notes.length;
+    // Plus l'intensité est faible, plus le toucher est doux et le son feutré.
+    const filtre = this.ctx.createBiquadFilter();
+    filtre.type = 'lowpass';
+    filtre.frequency.value = 1500 + 4500 * j.intensite;
+    filtre.connect(this.sortie);
+    const niveau = 0.12 + 0.13 * j.intensite;
+    for (const [p, d, h, v] of notes) {
+      // Le placement du pianiste, à l'heure de ton tempo ; le relevé raccourcit souvent les notes : 0,4 temps au moins.
+      const debut = j.heure + Math.max(0, p) * j.duree;
+      this.sons.jouer(h, debut, Math.max(0.4, d) * j.duree, Math.min(0.45, niveau * 2 * v), filtre);
     }
   }
 }
