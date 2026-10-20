@@ -43,7 +43,7 @@ de OneDrive, dans `%USERPROFILE%\jam-ia`.
 
 | Mode | Batterie | Contrebasse et piano |
 | --- | --- | --- |
-| Sur une grille | Batteur IA | Cerveau IA (dès qu'une version est entraînée ; sinon des règles de secours) |
+| Sur une grille | Batteur IA | Le piano rejoue les mains de vrais pianistes (18 600 fragments de comping) ; la contrebasse marche avec ses règles ; le cerveau IA prend les solos de piano dans tes silences |
 | Jam libre | Batteur IA | Des règles qui suivent ton sax : le cerveau a besoin d'une grille pour l'instant |
 | En solo | Personne | Personne |
 
@@ -66,6 +66,8 @@ de OneDrive, dans `%USERPROFILE%\jam-ia`.
 | 14/10/2026 | Cerveau (contrebasse et piano) | v0, examen de départ | Rien : le modèle de Stanford, examiné sur 453 extraits de trios et 55 de solos qu'il ne connaît pas | Il devine la note exacte du pianiste 18 % du temps, celle du bassiste 36 % ; le moment exact (à 30 ms près) 56 % et 78 %. C'est la note à battre. |
 | 14/10/2026 | Cerveau (contrebasse et piano) | v1 | 41 h de trios (le piano de la Jazz Trio Database) et 5.5 h de solos avec contrebasse (Weimar Jazz Database), chacun dans 4 tonalités | piano : notes exactes 22 % → 32 %; contrebasse : notes exactes 33 % → 41 %. Entraîné en 1 h 50. |
 | 15/10/2026 | Cerveau (contrebasse et piano) | v1 + juge | Le juge (juge.py) choisit chaque mesure parmi trois propositions du cerveau | Autumn Leaves, 16 mesures : piano de 508 à 112 notes, de 79 % à 90 % dans l'accord, registre de 12-108 à 46-70 ; contrebasse de 58 % à 71 % dans l'accord. Une mesure écrite en 0,8 à 1,4 s. |
+| 18/10/2026 | Cerveau (contrebasse et piano) | v2 | 41 h de trios (le piano de la Jazz Trio Database, accompagnement et main droite) et 12.1 h de solos de la Weimar Jazz Database (soliste et contrebasse), et 1.8 h de jazz enregistré (Jamendo, contrebasse séparée par Demucs), dans plusieurs tonalités | piano : notes exactes 32 % → 32 %; contrebasse : notes exactes 40 % → 43 %; soliste : notes exactes 0 % → 38 %. Entraîné en 1 h 16. |
+| 20/10/2026 | Piano | Les mains des pianistes | 18 600 demi-mesures de main gauche de la Jazz Trio Database (`mains.py`) : accords justes, pleins, sans fondamentale | Le cerveau accompagnait « n'importe comment » (ton verdict du 19/10) : le piano rejoue maintenant de vrais fragments, transposés sur la grille, choisis dans la gamme du moment et près du registre du précédent. |
 
 La contrebasse et le piano « Règles » ne sont pas des IA : ils suivent des règles écrites à la main.
 
